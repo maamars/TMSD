@@ -1,0 +1,9 @@
+# Prevent directory listing
+Options -Indexes
+
+# Allow access to files
+<FilesMatch "\.(pdf|doc|docx|txt|jpg|jpeg|png)$">
+    Order allow,deny
+    Allow from all
+</FilesMatch>
+

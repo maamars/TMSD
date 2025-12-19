@@ -1,0 +1,23 @@
+# Uploads
+uploads/*
+!uploads/.htaccess
+!uploads/index.php
+
+# Configuration (if sensitive)
+# config/database.php
+# Note: Uncomment the line above if database.php contains sensitive credentials
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TMSD - Sidebar Demo</title>
+
+    <!-- Tailwind (CDN) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      // Tailwind theme (government green)
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              gov: {
+                50: "#eefaf1",
+                100: "#d7f1de",
+                200: "#b0e3c0",
+                300: "#7dce9a",
+                400: "#4fb972",
+                500: "#2f9f56",
+                600: "#1e7f44",
+                700: "#176538",
+                800: "#14512f",
+                900: "#114227",
+                950: "#0b2918",
+              },
+            },
+            boxShadow: {
+              soft: "0 8px 30px rgba(0,0,0,0.08)",
+            },
+          },
+        },
+      };
+    </script>
+
+    <style>
+      /* Helps with crisp text and smooth scrolling for dashboard UIs */
+      html, body { height: 100%; }
+      body {
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+    </style>
+  </head>
+  <body class="bg-slate-50">
+    <div id="root"></div>
+
+    <!-- React app (no build) -->
+    <script type="module" src="./main.jsx"></script>
+  </body>
+</html>
+
+
