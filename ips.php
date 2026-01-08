@@ -207,7 +207,7 @@ $conn->close();
 ?>
 
 <div class="container-fluid">
-    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div class="page-header-block">
         <h2 class="mb-0">IPS</h2>
         <?php if ($canManage): ?>
             <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#ipsModal">

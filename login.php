@@ -20,6 +20,7 @@ if (isset($_GET['registered']) && $_GET['registered'] == '1') {
     $success = 'Account created successfully. You can now sign in.';
 }
 
+
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     $username = sanitizeInput($_POST['username'] ?? '');
     $password = $_POST['password'] ?? '';

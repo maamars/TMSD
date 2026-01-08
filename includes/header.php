@@ -736,6 +736,103 @@
                 max-height: calc(100vh - 150px);
             }
         }
+    /* ===== New Premium Styles (IPS/COC) ===== */
+        .page-header-block {
+            background-color: var(--white-color);
+            padding: 24px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.04);
+            margin-bottom: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border: 1px solid rgba(0,0,0,0.04);
+        }
+
+        .page-header-block h2 {
+            margin: 0;
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--primary-dark);
+        }
+
+        /* Custom Tabs (Clean text style with active underline/color) */
+        .nav-tabs-custom {
+            border-bottom: 1px solid rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+            display: flex;
+            gap: 30px;
+        }
+
+        .nav-tabs-custom .nav-link {
+            border: none;
+            background: transparent;
+            padding: 10px 5px;
+            font-weight: 600;
+            color: var(--text-light);
+            text-transform: uppercase;
+            font-size: 0.9rem;
+            letter-spacing: 0.5px;
+            position: relative;
+            cursor: pointer;
+            text-decoration: none;
+            transition: color 0.2s ease;
+        }
+
+        .nav-tabs-custom .nav-link:hover {
+            color: var(--primary-color);
+        }
+
+        .nav-tabs-custom .nav-link.active {
+            color: var(--success-color); /* Green active state per screenshot */
+            font-weight: 700;
+        }
+
+        .nav-tabs-custom .nav-link.active::after {
+            content: '';
+            position: absolute;
+            bottom: -1px;
+            left: 0;
+            width: 100%;
+            height: 3px;
+            background-color: var(--success-color);
+            border-radius: 3px 3px 0 0;
+        }
+
+        /* Green Header Table */
+        .table-custom-container {
+            background: white;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+            border: 1px solid rgba(0,0,0,0.05);
+        }
+
+        .table-custom thead {
+            background-color: #1b5e20; /* Deep Green */
+            color: white;
+        }
+
+        .table-custom thead th {
+            padding: 15px 20px;
+            font-weight: 600;
+            border: none;
+            white-space: nowrap;
+            background-color: transparent; /* Inherit from thead */
+            color: white;
+        }
+
+        .table-custom tbody td {
+            padding: 15px 20px;
+            vertical-align: middle;
+            border-bottom: 1px solid rgba(0,0,0,0.05);
+            color: var(--text-color);
+        }
+
+        .table-custom tbody tr:hover {
+            background-color: rgba(0,0,0,0.01);
+        }
+
     </style>
 </head>
 <body>
@@ -841,13 +938,13 @@
                     <a class="<?php echo $isActivePage('ipo.php') ? 'active' : ''; ?>" href="ipo.php">
                         <span class="nav-dot"></span> IPO
                     </a>
-                    <a class="<?php echo ($currentPage === 'module.php' && ($_GET['m'] ?? '') === 'self-governance' && ($_GET['item'] ?? '') === 'coc') ? 'active' : ''; ?>" href="module.php?m=self-governance&item=coc">
+                    <a class="<?php echo $isActivePage('coc.php') ? 'active' : ''; ?>" href="coc.php">
                         <span class="nav-dot"></span> COC
                     </a>
-                    <a class="<?php echo ($currentPage === 'module.php' && ($_GET['m'] ?? '') === 'self-governance' && ($_GET['item'] ?? '') === 'tribal-barangay') ? 'active' : ''; ?>" href="module.php?m=self-governance&item=tribal-barangay">
+                    <a class="<?php echo $isActivePage('tribal_barangay.php') ? 'active' : ''; ?>" href="tribal_barangay.php">
                         <span class="nav-dot"></span> Tribal Barangay
                     </a>
-                    <a class="<?php echo ($currentPage === 'module.php' && ($_GET['m'] ?? '') === 'self-governance' && ($_GET['item'] ?? '') === 'ipmr') ? 'active' : ''; ?>" href="module.php?m=self-governance&item=ipmr">
+                    <a class="<?php echo ($currentPage === 'ipmr.php') ? 'active' : ''; ?>" href="ipmr.php">
                         <span class="nav-dot"></span> IPMR
                     </a>
                 </div>

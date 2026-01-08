@@ -207,20 +207,19 @@ for ($y = $currentYear + 1; $y >= 1990; $y--) $years[] = $y;
 ?>
 
 <div class="container-fluid">
-    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
-        <div>
-            <div class="d-flex gap-3 align-items-center mb-2">
-                <a class="btn btn-sm <?php echo $tab === 'records' ? 'btn-success' : 'btn-outline-secondary'; ?>" href="adsdpp.php?<?php echo http_build_query(['tab'=>'records']); ?>">ADSDPP RECORDS</a>
-                <a class="btn btn-sm <?php echo $tab === 'investment' ? 'btn-success' : 'btn-outline-secondary'; ?>" href="adsdpp.php?<?php echo http_build_query(['tab'=>'investment']); ?>">INVESTMENT PLAN</a>
-            </div>
-            <h2 class="mb-0">ADSDPP RECORDS</h2>
-        </div>
-
+    <!-- Header Block -->
+    <div class="page-header-block mb-3">
+        <h2 class="mb-0 text-uppercase" style="font-size: 1.25rem;">ADSDPP RECORDS</h2>
         <?php if ($canManage && $tab === 'records'): ?>
             <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#adsdppModal">
                 <i class="bi bi-plus-circle"></i> ADD NEW ADSDPP
             </button>
         <?php endif; ?>
+    </div>
+
+    <div class="d-flex gap-3 align-items-center mb-3">
+        <a class="btn btn-sm <?php echo $tab === 'records' ? 'btn-success' : 'btn-outline-secondary'; ?>" href="adsdpp.php?<?php echo http_build_query(['tab'=>'records']); ?>">ADSDPP RECORDS</a>
+        <a class="btn btn-sm <?php echo $tab === 'investment' ? 'btn-success' : 'btn-outline-secondary'; ?>" href="adsdpp.php?<?php echo http_build_query(['tab'=>'investment']); ?>">INVESTMENT PLAN</a>
     </div>
 
     <?php if ($message): ?>
@@ -237,6 +236,7 @@ for ($y = $currentYear + 1; $y >= 1990; $y--) $years[] = $y;
             </div>
         </div>
     <?php else: ?>
+        <!-- Search & Filter -->
         <div class="card mb-3">
             <div class="card-body">
                 <form class="row g-2 align-items-end" method="GET">
@@ -244,9 +244,9 @@ for ($y = $currentYear + 1; $y >= 1990; $y--) $years[] = $y;
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Search ADSDPP records</label>
                         <div class="input-group">
-                            <input class="form-control" name="q" value="<?php echo htmlspecialchars($q); ?>" placeholder="Search ADSDPP records...">
+                            <input class="form-control" name="q" value="<?php echo htmlspecialchars($q); ?>" placeholder="Search by AD Name...">
                             <button class="btn btn-primary" type="submit"><i class="bi bi-search"></i> Search</button>
-                            <a class="btn btn-outline-secondary" href="adsdpp.php?<?php echo http_build_query(['tab'=>'records','limit'=>$limit]); ?>">Clear</a>
+                            <a class="btn btn-outline-secondary" href="adsdpp.php?tab=records">Clear</a>
                         </div>
                     </div>
                     <div class="col-md-2">
@@ -261,84 +261,56 @@ for ($y = $currentYear + 1; $y >= 1990; $y--) $years[] = $y;
             </div>
         </div>
 
+        <!-- Dashboard Cards -->
         <div class="card mb-3">
             <div class="card-body">
                 <div class="fw-bold mb-3">ADSDPP Dashboard</div>
                 <div class="row g-3">
-                    <!-- LGU Adoption Card -->
                     <div class="col-lg-4">
-                        <div class="border rounded-3 p-4 h-100 bg-white shadow-sm">
-                            <div class="d-flex align-items-center mb-3">
-                                <div class="rounded-circle d-flex align-items-center justify-content-center me-3" style="width: 50px; height: 50px; background-color: #9c27b0;">
-                                    <i class="bi bi-shield-check text-white" style="font-size: 24px;"></i>
+                        <div class="border rounded-3 p-3 h-100 bg-white shadow-sm border-start-gov">
+                            <div class="d-flex align-items-center mb-2">
+                                <div class="rounded-circle d-flex align-items-center justify-content-center me-2 bg-purple bg-opacity-10" style="width: 40px; height: 40px;">
+                                    <i class="bi bi-shield-check text-purple"></i>
                                 </div>
-                                <div class="fw-bold" style="font-size: 1.1rem;">LGU Adoption</div>
+                                <div class="fw-bold">LGU Adoption</div>
                             </div>
-                            <div class="fs-3 fw-bold text-center mb-3"><?php echo $metrics['lgu_lt5'] + $metrics['lgu_5to10'] + $metrics['lgu_10plus'] + $metrics['lgu_none']; ?></div>
-                            <div class="d-flex flex-row gap-2 mb-2">
-                                <div class="rounded p-2 flex-fill" style="background-color: #c8e6c9;">
-                                    <span class="fw-semibold">&lt;5 yrs: <?php echo $metrics['lgu_lt5']; ?></span>
-                                </div>
-                                <div class="rounded p-2 flex-fill" style="background-color: #fff9c4;">
-                                    <span class="fw-semibold">&lt;10 yrs: <?php echo $metrics['lgu_5to10']; ?></span>
-                                </div>
-                                <div class="rounded p-2 flex-fill" style="background-color: #ffcdd2;">
-                                    <span class="fw-semibold">10+ yrs: <?php echo $metrics['lgu_10plus']; ?></span>
-                                </div>
-                            </div>
-                            <div class="rounded p-2" style="background-color: #e1bee7;">
-                                <span class="fw-semibold">No LGU Adoption: <?php echo $metrics['lgu_none']; ?></span>
+                            <div class="fs-4 fw-bold mb-2"><?php echo $metrics['total_adsdpp']; ?></div>
+                            <div class="d-flex flex-wrap gap-1">
+                                <span class="badge bg-success bg-opacity-10 text-success">&lt;5y: <?php echo $metrics['lgu_lt5']; ?></span>
+                                <span class="badge bg-warning bg-opacity-10 text-warning">&lt;10y: <?php echo $metrics['lgu_5to10']; ?></span>
+                                <span class="badge bg-danger bg-opacity-10 text-danger">10y+: <?php echo $metrics['lgu_10plus']; ?></span>
                             </div>
                         </div>
                     </div>
                     
-                    <!-- Enhanced Versions Card -->
                     <div class="col-lg-4">
-                        <div class="border rounded-3 p-4 h-100 bg-white shadow-sm">
-                            <div class="d-flex align-items-center mb-3">
-                                <div class="rounded-circle d-flex align-items-center justify-content-center me-3" style="width: 50px; height: 50px; background-color: #ff9800;">
-                                    <i class="bi bi-lightning-charge text-white" style="font-size: 24px;"></i>
+                        <div class="border rounded-3 p-3 h-100 bg-white shadow-sm border-start-gov">
+                            <div class="d-flex align-items-center mb-2">
+                                <div class="rounded-circle d-flex align-items-center justify-content-center me-2 bg-orange bg-opacity-10" style="width: 40px; height: 40px;">
+                                    <i class="bi bi-lightning-charge text-orange"></i>
                                 </div>
-                                <div class="fw-bold" style="font-size: 1.1rem;">Enhanced Versions</div>
+                                <div class="fw-bold">Enhanced Versions</div>
                             </div>
-                            <div class="fs-3 fw-bold text-center mb-3"><?php echo $metrics['enh_lt5'] + $metrics['enh_5to10'] + $metrics['enh_10plus'] + $metrics['enh_none']; ?></div>
-                            <div class="d-flex flex-row gap-2 mb-2">
-                                <div class="rounded p-2 flex-fill" style="background-color: #c8e6c9;">
-                                    <span class="fw-semibold">&lt;5 years: <?php echo $metrics['enh_lt5']; ?></span>
-                                </div>
-                                <div class="rounded p-2 flex-fill" style="background-color: #fff9c4;">
-                                    <span class="fw-semibold">&lt;10 years: <?php echo $metrics['enh_5to10']; ?></span>
-                                </div>
-                                <div class="rounded p-2 flex-fill" style="background-color: #ffcdd2;">
-                                    <span class="fw-semibold">10+ years: <?php echo $metrics['enh_10plus']; ?></span>
-                                </div>
-                            </div>
-                            <div class="rounded p-2" style="background-color: #e1bee7;">
-                                <span class="fw-semibold">No Enhanced: <?php echo $metrics['enh_none']; ?></span>
+                            <div class="fs-4 fw-bold mb-2"><?php echo $metrics['total_adsdpp']; ?></div>
+                            <div class="d-flex flex-wrap gap-1">
+                                <span class="badge bg-success bg-opacity-10 text-success">&lt;5y: <?php echo $metrics['enh_lt5']; ?></span>
+                                <span class="badge bg-warning bg-opacity-10 text-warning">&lt;10y: <?php echo $metrics['enh_5to10']; ?></span>
+                                <span class="badge bg-danger bg-opacity-10 text-danger">10y+: <?php echo $metrics['enh_10plus']; ?></span>
                             </div>
                         </div>
                     </div>
                     
-                    <!-- Total Projects Card -->
                     <div class="col-lg-4">
-                        <div class="border rounded-3 p-4 h-100 bg-white shadow-sm">
-                            <div class="d-flex align-items-center mb-3">
-                                <div class="rounded-circle d-flex align-items-center justify-content-center me-3" style="width: 50px; height: 50px; background-color: #4caf50;">
-                                    <i class="bi bi-lightning-charge text-white" style="font-size: 24px;"></i>
+                        <div class="border rounded-3 p-3 h-100 bg-white shadow-sm border-start-gov">
+                            <div class="d-flex align-items-center mb-2">
+                                <div class="rounded-circle d-flex align-items-center justify-content-center me-2 bg-success bg-opacity-10" style="width: 40px; height: 40px;">
+                                    <i class="bi bi-folder-check text-success"></i>
                                 </div>
-                                <div class="fw-bold" style="font-size: 1.1rem;">Total Projects</div>
+                                <div class="fw-bold">Total Projects</div>
                             </div>
-                            <div class="fs-3 fw-bold text-center mb-3"><?php echo number_format($metrics['projects_total']); ?></div>
-                            <div class="d-flex flex-row flex-wrap gap-2">
-                                <div class="rounded p-2 flex-fill" style="background-color: #ffe0b2;">
-                                    <span class="fw-semibold">Government Basic Services: <?php echo $metrics['projects_government']; ?></span>
-                                </div>
-                                <div class="rounded p-2 flex-fill" style="background-color: #ffe0b2;">
-                                    <span class="fw-semibold">Large Scale Projects: <?php echo $metrics['projects_large_scale']; ?></span>
-                                </div>
-                                <div class="rounded p-2 flex-fill" style="background-color: #ffe0b2;">
-                                    <span class="fw-semibold">Small Scale Projects: <?php echo $metrics['projects_small_scale']; ?></span>
-                                </div>
+                            <div class="fs-4 fw-bold mb-2"><?php echo number_format($metrics['projects_total']); ?></div>
+                            <div class="text-muted small">
+                                Gov: <?php echo $metrics['projects_government']; ?> | Large: <?php echo $metrics['projects_large_scale']; ?> | Small: <?php echo $metrics['projects_small_scale']; ?>
                             </div>
                         </div>
                     </div>
@@ -346,9 +318,10 @@ for ($y = $currentYear + 1; $y >= 1990; $y--) $years[] = $y;
             </div>
         </div>
 
-        <div class="card">
+        <!-- List Table -->
+        <div class="card" id="adsdppTableContainer">
             <div class="ad-listbar">AD Name / Inclusive Years</div>
-            <div class="card-body" id="adsdppList">
+            <div class="card-body">
                 <div class="table-responsive">
                     <table class="table table-hover align-middle">
                         <thead>
@@ -381,33 +354,30 @@ for ($y = $currentYear + 1; $y >= 1990; $y--) $years[] = $y;
                                         <td><?php echo date('M d, Y h:i A', strtotime($r['created_at'])); ?></td>
                                         <td class="text-end">
                                             <?php if ($isOpen): ?>
-                                                <a class="btn btn-sm btn-outline-primary" href="adsdpp.php?<?php echo $qsClose; ?>#adsdppList">View</a>
+                                                <a class="btn btn-sm btn-outline-primary" href="adsdpp.php?<?php echo $qsClose; ?>#adsdppTableContainer">View</a>
                                             <?php else: ?>
-                                                <a class="btn btn-sm btn-outline-primary" href="adsdpp.php?<?php echo $qsOpen; ?>#adsdppList">View</a>
+                                                <a class="btn btn-sm btn-outline-primary" href="adsdpp.php?<?php echo $qsOpen; ?>#adsdppTableContainer">View</a>
                                             <?php endif; ?>
                                         </td>
                                     </tr>
-
                                     <?php if ($isOpen): ?>
                                         <tr>
                                             <td colspan="3" class="p-0">
-                                                <div class="p-3 border-top bg-white">
-                                                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
-                                                        <div class="fw-bold"><?php echo htmlspecialchars($viewRow['ad_name'] ?? ''); ?></div>
-                                                        <a class="btn btn-sm btn-outline-secondary" href="adsdpp.php?<?php echo $qsClose; ?>#adsdppList">Close</a>
+                                                <div class="ad-detail">
+                                                    <div class="d-flex justify-content-between align-items-start mb-3">
+                                                        <h6 class="mb-0 fw-bold">ADSDPP Detailed Information</h6>
+                                                        <a class="btn btn-sm btn-outline-secondary" href="adsdpp.php?<?php echo $qsClose; ?>#adsdppTableContainer">Close</a>
                                                     </div>
-
                                                     <div class="row g-3">
                                                         <div class="col-lg-8">
-                                                            <div class="fw-semibold mb-2">ADSDPP Details</div>
-                                                            <div class="row g-2">
-                                                                <div class="col-md-6">
-                                                                    <div class="text-muted">Year Formulated</div>
-                                                                    <div class="fw-semibold"><?php echo ($viewRow['year_formulated'] ?? '') !== '' ? htmlspecialchars($viewRow['year_formulated']) : '—'; ?></div>
+                                                            <div class="ad-kv">
+                                                                <div>
+                                                                    <div class="k">Year Formulated</div>
+                                                                    <div class="v"><?php echo ($viewRow['year_formulated'] ?? '') !== '' ? htmlspecialchars($viewRow['year_formulated']) : '—'; ?></div>
                                                                 </div>
-                                                                <div class="col-md-6">
-                                                                    <div class="text-muted">Inclusive Years</div>
-                                                                    <div class="fw-semibold">
+                                                                <div>
+                                                                    <div class="k">Inclusive Years</div>
+                                                                    <div class="v">
                                                                         <?php
                                                                             $s = $viewRow['inclusive_start_year'] ?? null;
                                                                             $e = $viewRow['inclusive_end_year'] ?? null;
@@ -415,30 +385,29 @@ for ($y = $currentYear + 1; $y >= 1990; $y--) $years[] = $y;
                                                                         ?>
                                                                     </div>
                                                                 </div>
-                                                                <div class="col-md-6">
-                                                                    <div class="text-muted">LGU Adoption Year</div>
-                                                                    <div class="fw-semibold"><?php echo ($viewRow['lgu_adoption_year'] ?? '') !== '' ? htmlspecialchars($viewRow['lgu_adoption_year']) : '—'; ?></div>
+                                                                <div>
+                                                                    <div class="k">LGU Adoption Year</div>
+                                                                    <div class="v"><?php echo ($viewRow['lgu_adoption_year'] ?? '') !== '' ? htmlspecialchars($viewRow['lgu_adoption_year']) : '—'; ?></div>
                                                                 </div>
-                                                                <div class="col-md-6">
-                                                                    <div class="text-muted">Enhanced Version Year</div>
-                                                                    <div class="fw-semibold"><?php echo ($viewRow['enhanced_version_year'] ?? '') !== '' ? htmlspecialchars($viewRow['enhanced_version_year']) : '—'; ?></div>
+                                                                <div>
+                                                                    <div class="k">Enhanced Version Year</div>
+                                                                    <div class="v"><?php echo ($viewRow['enhanced_version_year'] ?? '') !== '' ? htmlspecialchars($viewRow['enhanced_version_year']) : '—'; ?></div>
                                                                 </div>
                                                             </div>
                                                         </div>
                                                         <div class="col-lg-4">
-                                                            <div class="fw-semibold mb-2">Projects</div>
-                                                            <div class="d-flex flex-column gap-2">
-                                                                <div class="border rounded-3 p-2">
-                                                                    <div class="text-muted">Total</div>
-                                                                    <div class="fw-bold"><?php echo number_format((int)($viewRow['total_projects'] ?? 0)); ?></div>
+                                                            <div class="ad-kv">
+                                                                <div>
+                                                                    <div class="k">Total Projects</div>
+                                                                    <div class="v fw-bold text-primary"><?php echo number_format((int)($viewRow['total_projects'] ?? 0)); ?></div>
                                                                 </div>
-                                                                <div class="border rounded-3 p-2">
-                                                                    <div class="text-muted">Completed</div>
-                                                                    <div class="fw-bold"><?php echo number_format((int)($viewRow['completed_projects'] ?? 0)); ?></div>
+                                                                <div>
+                                                                    <div class="k">Completed</div>
+                                                                    <div class="v fw-bold text-success"><?php echo number_format((int)($viewRow['completed_projects'] ?? 0)); ?></div>
                                                                 </div>
-                                                                <div class="border rounded-3 p-2">
-                                                                    <div class="text-muted">Ongoing</div>
-                                                                    <div class="fw-bold"><?php echo number_format((int)($viewRow['ongoing_projects'] ?? 0)); ?></div>
+                                                                <div>
+                                                                    <div class="k">Ongoing</div>
+                                                                    <div class="v fw-bold text-warning"><?php echo number_format((int)($viewRow['ongoing_projects'] ?? 0)); ?></div>
                                                                 </div>
                                                             </div>
                                                         </div>
@@ -450,202 +419,186 @@ for ($y = $currentYear + 1; $y >= 1990; $y--) $years[] = $y;
                                 <?php endwhile; ?>
                             <?php else: ?>
                                 <tr>
-                                    <td colspan="3" class="text-center text-muted">No ADSDPP records found.</td>
+                                    <td colspan="3" class="text-center text-muted py-4">No records found.</td>
                                 </tr>
                             <?php endif; ?>
                         </tbody>
                     </table>
                 </div>
-                
-                <?php if ($adsdppList && $adsdppList->num_rows > 0): ?>
-                    <div class="d-flex justify-content-between align-items-center mt-3">
-                        <div class="text-muted">
-                            Showing <strong><?php echo min($limit, $adsdppList->num_rows); ?></strong> to <strong><?php echo $adsdppList->num_rows; ?></strong> of <strong><?php echo $adsdppList->num_rows; ?></strong> entries
-                        </div>
-                        <nav>
-                            <ul class="pagination pagination-sm mb-0">
-                                <li class="page-item disabled"><a class="page-link" href="#">&laquo; First</a></li>
-                                <li class="page-item disabled"><a class="page-link" href="#">&lt; Prev</a></li>
-                                <li class="page-item active"><a class="page-link" href="#">1</a></li>
-                                <li class="page-item disabled"><a class="page-link" href="#">Next &gt;</a></li>
-                                <li class="page-item disabled"><a class="page-link" href="#">Last &raquo;</a></li>
-                            </ul>
-                        </nav>
-                    </div>
-                <?php endif; ?>
             </div>
         </div>
-
-        <?php if ($canManage): ?>
-        <div class="modal fade" id="adsdppModal" tabindex="-1" aria-hidden="true">
-            <div class="modal-dialog modal-lg modal-dialog-centered">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <div>
-                            <h5 class="modal-title mb-0">ADSDPP</h5>
-                            <small class="text-muted">Step <span id="adsStepText">1</span> of 2</small>
-                        </div>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                    </div>
-                    <form method="POST" id="adsForm" class="needs-validation" novalidate>
-                        <input type="hidden" name="action" value="create_adsdpp">
-                        <div class="modal-body">
-                            <div class="progress mb-3" style="height: 6px;">
-                                <div class="progress-bar" id="adsStepBar" role="progressbar" style="width: 50%; background: var(--primary-color);"></div>
-                            </div>
-
-                            <div id="adsStep1">
-                                <div class="row g-3">
-                                    <div class="col-md-12">
-                                        <label class="form-label">AD Name <span class="text-danger">*</span></label>
-                                        <select class="form-select" name="ad_id" required>
-                                            <option value="" selected disabled hidden></option>
-                                            <?php foreach ($adOptions as $ad): ?>
-                                                <option value="<?php echo (int)$ad['id']; ?>"><?php echo htmlspecialchars($ad['ad_name']); ?></option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                        <div class="invalid-feedback">Please select an AD Name.</div>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label">Year Formulated</label>
-                                        <select class="form-select" name="year_formulated">
-                                            <option value="">—</option>
-                                            <?php foreach ($years as $y): ?>
-                                                <option value="<?php echo $y; ?>"><?php echo $y; ?></option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-12">
-                                        <label class="form-label">Inclusive Years of ADSDPP</label>
-                                        <div class="row g-2">
-                                            <div class="col-md-6">
-                                                <select class="form-select" name="inclusive_start_year">
-                                                    <option value="">Start Year</option>
-                                                    <?php foreach ($years as $y): ?>
-                                                        <option value="<?php echo $y; ?>"><?php echo $y; ?></option>
-                                                    <?php endforeach; ?>
-                                                </select>
-                                            </div>
-                                            <div class="col-md-6">
-                                                <select class="form-select" name="inclusive_end_year">
-                                                    <option value="">End Year</option>
-                                                    <?php foreach ($years as $y): ?>
-                                                        <option value="<?php echo $y; ?>"><?php echo $y; ?></option>
-                                                    <?php endforeach; ?>
-                                                </select>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div id="adsStep2" class="d-none">
-                                <div class="row g-3">
-                                    <div class="col-md-6">
-                                        <label class="form-label">LGU Adoption Year</label>
-                                        <select class="form-select" name="lgu_adoption_year">
-                                            <option value="">No LGU Adoption</option>
-                                            <?php foreach ($years as $y): ?>
-                                                <option value="<?php echo $y; ?>"><?php echo $y; ?></option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label">Enhanced Version Year</label>
-                                        <select class="form-select" name="enhanced_version_year">
-                                            <option value="">Not Enhanced</option>
-                                            <?php foreach ($years as $y): ?>
-                                                <option value="<?php echo $y; ?>"><?php echo $y; ?></option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label">Total Projects</label>
-                                        <input type="number" class="form-control" name="total_projects" min="0" value="0">
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label">Completed Projects</label>
-                                        <input type="number" class="form-control" name="completed_projects" min="0" value="0">
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label">Ongoing Projects</label>
-                                        <input type="number" class="form-control" name="ongoing_projects" min="0" value="0">
-                                    </div>
-                                    <div class="col-12 text-muted" style="font-size:0.95rem;">
-                                        Step 2 is optional — you can expand this later with more ADSDPP sections.
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="modal-footer">
-                            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-                            <button type="button" class="btn btn-outline-secondary d-none" id="adsBackBtn">Back</button>
-                            <button type="button" class="btn btn-success" id="adsNextBtn">Next</button>
-                            <button type="submit" class="btn btn-success d-none" id="adsSaveBtn">Save</button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        </div>
-
-        <script>
-            (function () {
-                const form = document.getElementById('adsForm');
-                const step1 = document.getElementById('adsStep1');
-                const step2 = document.getElementById('adsStep2');
-                const stepText = document.getElementById('adsStepText');
-                const bar = document.getElementById('adsStepBar');
-                const next = document.getElementById('adsNextBtn');
-                const back = document.getElementById('adsBackBtn');
-                const save = document.getElementById('adsSaveBtn');
-                if (!form || !step1 || !step2 || !next || !back || !save) return;
-
-                let step = 1;
-                function render() {
-                    stepText.textContent = String(step);
-                    bar.style.width = step === 1 ? '50%' : '100%';
-                    step1.classList.toggle('d-none', step !== 1);
-                    step2.classList.toggle('d-none', step !== 2);
-                    back.classList.toggle('d-none', step !== 2);
-                    next.classList.toggle('d-none', step !== 1);
-                    save.classList.toggle('d-none', step !== 2);
-                }
-
-                next.addEventListener('click', () => {
-                    form.classList.add('was-validated');
-                    if (!form.checkValidity()) {
-                        form.reportValidity();
-                        return;
-                    }
-                    step = 2;
-                    render();
-                });
-                back.addEventListener('click', () => {
-                    step = 1;
-                    render();
-                });
-
-                form.addEventListener('submit', (e) => {
-                    form.classList.add('was-validated');
-                    if (!form.checkValidity()) {
-                        e.preventDefault();
-                        form.reportValidity();
-                    }
-                });
-
-                const modal = document.getElementById('adsdppModal');
-                if (modal) {
-                    modal.addEventListener('show.bs.modal', () => {
-                        step = 1;
-                        form.classList.remove('was-validated');
-                        form.reset();
-                        render();
-                    });
-                }
-            })();
-        </script>
-        <?php endif; ?>
     <?php endif; ?>
+</div>
+
+<!-- Modal logic remains the same -->
+<?php if ($canManage): ?>
+<div class="modal fade" id="adsdppModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title mb-0">ADSDPP</h5>
+                    <small class="text-muted">Step <span id="adsStepText">1</span> of 2</small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" id="adsForm" class="needs-validation" novalidate>
+                <input type="hidden" name="action" value="create_adsdpp">
+                <div class="modal-body">
+                    <div class="progress mb-3" style="height: 6px;">
+                        <div class="progress-bar" id="adsStepBar" role="progressbar" style="width: 50%; background: var(--primary-color);"></div>
+                    </div>
+
+                    <div id="adsStep1">
+                        <div class="row g-3">
+                            <div class="col-md-12">
+                                <label class="form-label fw-bold">AD Name <span class="text-danger">*</span></label>
+                                <select class="form-select" name="ad_id" required>
+                                    <option value="" selected disabled hidden>Select AD Name</option>
+                                    <?php foreach ($adOptions as $ad): ?>
+                                        <option value="<?php echo (int)$ad['id']; ?>"><?php echo htmlspecialchars($ad['ad_name']); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <div class="invalid-feedback">Please select an AD Name.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold">Year Formulated</label>
+                                <select class="form-select" name="year_formulated">
+                                    <option value="">—</option>
+                                    <?php foreach ($years as $y): ?>
+                                        <option value="<?php echo $y; ?>"><?php echo $y; ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-md-12">
+                                <label class="form-label fw-bold">Inclusive Years of ADSDPP</label>
+                                <div class="row g-2">
+                                    <div class="col-md-6">
+                                        <select class="form-select" name="inclusive_start_year">
+                                            <option value="">Start Year</option>
+                                            <?php foreach ($years as $y): ?>
+                                                <option value="<?php echo $y; ?>"><?php echo $y; ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <select class="form-select" name="inclusive_end_year">
+                                            <option value="">End Year</option>
+                                            <?php foreach ($years as $y): ?>
+                                                <option value="<?php echo $y; ?>"><?php echo $y; ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="adsStep2" class="d-none">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold">LGU Adoption Year</label>
+                                <select class="form-select" name="lgu_adoption_year">
+                                    <option value="">No LGU Adoption</option>
+                                    <?php foreach ($years as $y): ?>
+                                        <option value="<?php echo $y; ?>"><?php echo $y; ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold">Enhanced Version Year</label>
+                                <select class="form-select" name="enhanced_version_year">
+                                    <option value="">Not Enhanced</option>
+                                    <?php foreach ($years as $y): ?>
+                                        <option value="<?php echo $y; ?>"><?php echo $y; ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold">Total Projects</label>
+                                <input type="number" class="form-control" name="total_projects" min="0" value="0">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold">Completed Projects</label>
+                                <input type="number" class="form-control" name="completed_projects" min="0" value="0">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold">Ongoing Projects</label>
+                                <input type="number" class="form-control" name="ongoing_projects" min="0" value="0">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-outline-secondary d-none" id="adsBackBtn">Back</button>
+                    <button type="button" class="btn btn-success" id="adsNextBtn">Next</button>
+                    <button type="submit" class="btn btn-success d-none" id="adsSaveBtn">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function () {
+        const form = document.getElementById('adsForm');
+        const step1 = document.getElementById('adsStep1');
+        const step2 = document.getElementById('adsStep2');
+        const stepText = document.getElementById('adsStepText');
+        const bar = document.getElementById('adsStepBar');
+        const next = document.getElementById('adsNextBtn');
+        const back = document.getElementById('adsBackBtn');
+        const save = document.getElementById('adsSaveBtn');
+        if (!form || !step1 || !step2 || !next || !back || !save) return;
+
+        let step = 1;
+        function render() {
+            stepText.textContent = String(step);
+            bar.style.width = step === 1 ? '50%' : '100%';
+            step1.classList.toggle('d-none', step !== 1);
+            step2.classList.toggle('d-none', step !== 2);
+            back.classList.toggle('d-none', step !== 2);
+            next.classList.toggle('d-none', step !== 1);
+            save.classList.toggle('d-none', step !== 2);
+        }
+
+        next.addEventListener('click', () => {
+            form.classList.add('was-validated');
+            if (!form.checkValidity()) {
+                form.reportValidity();
+                return;
+            }
+            step = 2;
+            render();
+        });
+        back.addEventListener('click', () => {
+            step = 1;
+            render();
+        });
+
+        form.addEventListener('submit', (e) => {
+            form.classList.add('was-validated');
+            if (!form.checkValidity()) {
+                e.preventDefault();
+                form.reportValidity();
+            }
+        });
+
+        const modal = document.getElementById('adsdppModal');
+        if (modal) {
+            modal.addEventListener('show.bs.modal', () => {
+                step = 1;
+                form.classList.remove('was-validated');
+                form.reset();
+                render();
+            });
+        }
+    })();
+</script>
+<?php endif; ?>
+
+<?php require_once 'includes/footer.php'; ?>
 </div>
 
 <?php require_once 'includes/footer.php'; ?>

@@ -271,6 +271,71 @@ function createTablesIfNotExist($conn) {
         FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
+    // COC Records
+    $conn->query("CREATE TABLE IF NOT EXISTS coc_records (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        ad_id INT NOT NULL,
+        coc_number VARCHAR(100) NULL,
+        status ENUM('issued','revoked','denied') DEFAULT 'issued',
+        created_by INT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        KEY idx_coc_ad (ad_id),
+        KEY idx_coc_status (status),
+        FOREIGN KEY (ad_id) REFERENCES ancestral_domains(id) ON DELETE CASCADE,
+        FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    // Tribal Barangay Records
+    $conn->query("CREATE TABLE IF NOT EXISTS tribal_barangay_records (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        ad_id INT NOT NULL,
+        barangay_id INT NULL,
+        barangay_name VARCHAR(255) NULL,
+        resolution_number VARCHAR(100) NULL,
+        date_recognized DATE NULL,
+        characterization TEXT NULL,
+        status ENUM('active','archived') DEFAULT 'active',
+        created_by INT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        KEY idx_tb_ad (ad_id),
+        KEY idx_tb_brgy (barangay_id),
+        FOREIGN KEY (ad_id) REFERENCES ancestral_domains(id) ON DELETE CASCADE,
+        FOREIGN KEY (barangay_id) REFERENCES ph_barangays(id) ON DELETE SET NULL,
+        FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    // IPMR Records
+    $conn->query("CREATE TABLE IF NOT EXISTS ipmr_records (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        full_name VARCHAR(255) NOT NULL,
+        level ENUM('Provincial','City','Municipality','Barangay') NOT NULL,
+        region_id INT NOT NULL,
+        province_id INT NULL,
+        lgu_id INT NULL,
+        barangay_id INT NULL,
+        status ENUM('Seated','Unfilled','Not Seated','Expiring','Ended') DEFAULT 'Seated',
+        term_start DATE NULL,
+        term_end DATE NULL,
+        has_phil_endowment TINYINT(1) DEFAULT 0,
+        has_social_settlement TINYINT(1) DEFAULT 0,
+        has_philhealth TINYINT(1) DEFAULT 0,
+        has_pension TINYINT(1) DEFAULT 0,
+        created_by INT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        KEY idx_ipmr_region (region_id),
+        KEY idx_ipmr_province (province_id),
+        KEY idx_ipmr_lgu (lgu_id),
+        KEY idx_ipmr_brgy (barangay_id),
+        FOREIGN KEY (region_id) REFERENCES ph_regions(id),
+        FOREIGN KEY (province_id) REFERENCES ph_provinces(id),
+        FOREIGN KEY (lgu_id) REFERENCES ph_lgus(id),
+        FOREIGN KEY (barangay_id) REFERENCES ph_barangays(id),
+        FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
     // IPO Records
     $conn->query("CREATE TABLE IF NOT EXISTS ipo_records (
         id INT AUTO_INCREMENT PRIMARY KEY,
