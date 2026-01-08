@@ -55,6 +55,125 @@
             });
         }, 5000);
     </script>
+
+    <!-- Generic Import Modal -->
+    <div class="modal fade" id="universalImportModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Import from Excel</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted small">Upload an Excel (.xlsx) file to import records. Ensure the headers match the system requirements.</p>
+                    <div class="mb-3">
+                        <label for="importFile" class="form-label">Select Excel File</label>
+                        <input class="form-control" type="file" id="importFile" accept=".xlsx, .xls, .csv">
+                    </div>
+                    <div id="importStatus" class="alert d-none"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" id="btnConfirmImport" disabled>Import Data</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentImportType = '';
+
+        // Function called by pages to open the modal
+        function openImportModal(type) {
+            currentImportType = type;
+            document.getElementById('importFile').value = '';
+            document.getElementById('btnConfirmImport').disabled = true;
+            document.getElementById('importStatus').classList.add('d-none');
+            const modal = new bootstrap.Modal(document.getElementById('universalImportModal'));
+            modal.show();
+        }
+
+        // Enable button when file selected
+        document.getElementById('importFile').addEventListener('change', function() {
+            document.getElementById('btnConfirmImport').disabled = !this.files.length;
+        });
+
+        // Handle Import
+        document.getElementById('btnConfirmImport').addEventListener('click', function() {
+            const fileInput = document.getElementById('importFile');
+            if (!fileInput.files.length) return;
+
+            const file = fileInput.files[0];
+            const reader = new FileReader();
+
+            const status = document.getElementById('importStatus');
+            status.className = 'alert alert-info';
+            status.textContent = 'Reading file...';
+            status.classList.remove('d-none');
+
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, {type: 'array'});
+                    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const jsonData = XLSX.utils.sheet_to_json(firstSheet, {defval:""});
+
+                    status.textContent = 'Uploading ' + jsonData.length + ' records...';
+
+                    // Send to backend
+                    fetch('import_handler.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            type: currentImportType,
+                            data: jsonData
+                        })
+                    })
+                    .then(response => response.json())
+                    .then(result => {
+                        if (result.success) {
+                            status.className = 'alert alert-success';
+                            status.textContent = result.message || 'Import successful!';
+                            setTimeout(() => location.reload(), 1500);
+                        } else {
+                            status.className = 'alert alert-danger';
+                            status.textContent = result.message || 'Import failed.';
+                        }
+                    })
+                    .catch(error => {
+                        console.error('Error:', error);
+                        status.className = 'alert alert-danger';
+                        status.textContent = 'Error communicating with server.';
+                    });
+
+                } catch (err) {
+                    console.error(err);
+                    status.className = 'alert alert-danger';
+                    status.textContent = 'Error parsing Excel file.';
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        });
+
+        // Export Function
+        function exportTableToExcel(tableId, filename) {
+            const table = document.getElementById(tableId);
+            if (!table) return;
+            // Clone table to avoid modifying DOM
+            const clone = table.cloneNode(true);
+            // Remove last column (Actions)
+            const rows = clone.querySelectorAll('tr');
+            rows.forEach(row => {
+                const cells = row.querySelectorAll('td, th');
+                if (cells.length > 0) {
+                    cells[cells.length - 1].remove(); // Remove last cell
+                }
+            });
+
+            const wb = XLSX.utils.table_to_book(clone, {sheet: "Sheet1"});
+            XLSX.writeFile(wb, filename + ".xlsx");
+        }
+    </script>
 </body>
 </html>
 

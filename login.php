@@ -103,12 +103,12 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             position: relative;
             padding: 10px;
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            font-size: 17px;
-            line-height: 1.6;
+            font-size: 13.5px; /* Slightly reduced */
+            line-height: 1.5;
         }
 
         @media (max-width: 575.98px) {
-            body { font-size: 16px; }
+            body { font-size: 13px; }
         }
         
         body::before {
@@ -118,8 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             left: 0;
             right: 0;
             bottom: 0;
-            /* Palette-based overlay for better contrast */
-            background: rgba(0, 0, 0, 0.18);
+            background: rgba(0, 0, 0, 0.4);
             z-index: 0;
         }
         
@@ -129,85 +128,84 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             flex-direction: column;
             align-items: center;
             width: 100%;
-            max-width: 450px;
+            max-width: 350px; /* Reduced from 400px */
         }
         
         .logo-container {
             text-align: center;
-            position: absolute;
-            top: -100px;
-            left: 50%;
-            transform: translateX(-50%);
+            width: 100%;
+            margin-bottom: 15px; /* Reduced margin */
+            position: relative;
             z-index: 10;
-            width: 180px;
-            height: 180px;
         }
         
         .logo-container img {
-            width: 180px;
-            height: 180px;
+            width: 90px; /* Reduced from 120px */
+            height: 90px;
             border-radius: 50%;
             object-fit: cover;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
-            background: white;
-            border: 4px solid white;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
         }
         
         .login-card {
-            background: rgba(255, 255, 255, 0.95);
-            border-radius: 15px;
-            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
-            padding: 25px;
-            padding-top: 105px;
-            max-width: 450px;
+            background: rgba(255, 255, 255, 0.98);
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+            padding: 25px 25px 20px; /* Reduced padding */
+            max-width: 350px; /* Reduced width */
             width: 100%;
             position: relative;
             z-index: 1;
-            backdrop-filter: blur(10px);
+            backdrop-filter: blur(5px);
             flex-shrink: 0;
-            margin-top: 0;
+            display: flex;
+            flex-direction: column;
         }
         
         .welcome-text {
             color: <?php echo $colors['primary']; ?>;
-            font-size: 16px;
-            margin-bottom: 5px;
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 4px;
             text-align: center;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
         }
         
         .signin-title {
-            color: #000;
+            color: #212529;
             font-weight: 700;
-            font-size: 24px;
-            margin-bottom: 16px;
+            font-size: 18px; /* Reduced from 20px */
+            margin-bottom: 15px;
             text-align: center;
         }
         
         .form-label {
             font-weight: 600;
-            color: #333;
-            margin-bottom: 8px;
+            color: #495057;
+            margin-bottom: 4px;
+            font-size: 12.5px;
         }
         
         .form-control {
-            padding: 10px 15px;
-            border-radius: 8px;
-            border: 1px solid #ddd;
-            font-size: 16px;
+            padding: 8px 12px; /* Reduced padding */
+            border-radius: 6px;
+            border: 1px solid #ced4da;
+            font-size: 13.5px;
         }
         
         .mb-3 {
-            margin-bottom: 15px !important;
+            margin-bottom: 12px !important; /* Reduced margin */
         }
         
         .form-control:focus {
             border-color: <?php echo $colors['primary']; ?>;
-            box-shadow: 0 0 0 0.2rem rgba(0, 0, 0, 0.08);
+            box-shadow: 0 0 0 0.2rem rgba(26, 84, 144, 0.15);
         }
         
         .password-toggle {
             position: absolute;
-            right: 15px;
+            right: 10px;
             top: 50%;
             transform: translateY(-50%);
             background: none;
@@ -215,6 +213,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             color: #6c757d;
             cursor: pointer;
             padding: 5px;
+            display: flex;
+            align-items: center;
         }
         
         .password-toggle:hover {
@@ -229,66 +229,75 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 20px;
+            margin-bottom: 15px;
             margin-top: 8px;
+            font-size: 12.5px;
         }
         
         .remember-me {
             display: flex;
             align-items: center;
-            gap: 8px;
+            gap: 5px;
+            color: #555;
         }
         
         .remember-me input[type="checkbox"] {
-            width: 18px;
-            height: 18px;
+            width: 15px;
+            height: 15px;
             cursor: pointer;
+            border-radius: 4px;
+            border: 1px solid #ced4da;
         }
         
         .forgot-password {
-            color: #007bff;
+            color: <?php echo $colors['primary']; ?>;
             text-decoration: none;
-            font-size: 16px;
+            font-weight: 500;
         }
         
         .forgot-password:hover {
             text-decoration: underline;
-            color: #0056b3;
         }
         
         .btn-signin {
-            background-color: <?php echo $colors['primary-dark']; ?>;
+            background-color: <?php echo $colors['primary']; ?>;
             border: none;
-            padding: 12px;
-            border-radius: 8px;
+            padding: 9px; /* Reduced padding */
+            border-radius: 6px;
             font-weight: 600;
             color: white;
             width: 100%;
-            font-size: 17px;
+            font-size: 14px;
             cursor: pointer;
-            transition: background-color 0.3s;
+            transition: all 0.2s;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
         }
         
         .btn-signin:hover {
-            background-color: <?php echo $colors['primary']; ?>;
-            color: white;
+            background-color: <?php echo $colors['primary-dark']; ?>;
+            transform: translateY(-1px);
+            box-shadow: 0 5px 10px rgba(0,0,0,0.15);
+        }
+        
+        .btn-signin:active {
+            transform: translateY(0);
         }
         
         .signup-link {
             text-align: center;
             margin-top: 15px;
             color: #6c757d;
-            font-size: 15px;
+            font-size: 12.5px;
         }
         
         .login-card .text-center {
-            margin-top: 10px;
+            margin-top: 12px;
         }
         
         .signup-link a {
-            color: #007bff;
+            color: <?php echo $colors['primary']; ?>;
             text-decoration: none;
-            font-weight: 500;
+            font-weight: 600;
         }
         
         .signup-link a:hover {
@@ -296,18 +305,19 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         }
         
         .alert {
-            margin-bottom: 20px;
-            border-radius: 8px;
+            margin-bottom: 15px;
+            border-radius: 6px;
+            padding: 8px 12px;
+            font-size: 13px;
         }
     </style>
 </head>
 <body>
     <div class="login-wrapper">
+        <div class="login-card">
         <div class="logo-container">
             <img src="img/NCIP LOGO.png" alt="NCIP Logo">
         </div>
-        
-        <div class="login-card">
         <div class="welcome-text">
             <?php echo $isFirstVisit ? 'Welcome to TMSD System' : 'Welcome back to TMSD System'; ?>
         </div>

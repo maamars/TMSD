@@ -164,11 +164,6 @@ $conn->close();
 <div class="container-fluid">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
         <h2 class="mb-0">FPIC RECORDS</h2>
-        <?php if ($canManage): ?>
-            <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#fpicModal">
-                <i class="bi bi-plus-circle"></i> Add New FPIC
-            </button>
-        <?php endif; ?>
     </div>
 
     <?php if ($message): ?>
@@ -181,7 +176,7 @@ $conn->close();
     <div class="card mb-3">
         <div class="card-body">
             <form class="row g-2 align-items-end" method="GET">
-                <div class="col-md-6">
+                <div class="col-md-5">
                     <label class="form-label fw-semibold">Search FPIC records</label>
                     <div class="input-group">
                         <input class="form-control" name="q" value="<?php echo htmlspecialchars($q); ?>" placeholder="Search CP, CNO, CEB, AD">
@@ -196,6 +191,18 @@ $conn->close();
                             <option value="<?php echo $n; ?>" <?php echo $limit===$n ? 'selected' : ''; ?>><?php echo $n; ?></option>
                         <?php endforeach; ?>
                     </select>
+                </div>
+                <div class="col-md-5 text-end">
+                    <?php if ($canManage): ?>
+                        <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#fpicModal">
+                            <i class="bi bi-plus-circle"></i> Add New
+                        </button>
+                        <div class="btn-group ms-2">
+                            <button type="button" class="btn btn-outline-primary" onclick="openImportModal('fpic')" title="Import"><i class="bi bi-upload"></i></button>
+                            <button type="button" class="btn btn-outline-success" onclick="exportTableToExcel('fpicTable', 'FPIC_Records')" title="Export"><i class="bi bi-file-earmark-excel"></i></button>
+                            <button type="button" class="btn btn-outline-secondary" onclick="window.print()" title="Print"><i class="bi bi-printer"></i></button>
+                        </div>
+                    <?php endif; ?>
                 </div>
             </form>
         </div>
@@ -256,7 +263,7 @@ $conn->close();
         <div class="ad-listbar">CP Number / Affected AD</div>
         <div class="card-body" id="fpicList">
             <div class="table-responsive">
-                <table class="table table-hover align-middle">
+                <table class="table table-hover align-middle" id="fpicTable">
                     <thead>
                         <tr>
                             <th>CP Number / Affected AD</th>

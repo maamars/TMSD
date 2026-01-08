@@ -775,11 +775,6 @@ if ($viewId > 0) {
             <h2 class="mb-1">List of Ancestral Domains</h2>
             <div class="text-muted">Ancestral Domains Dashboard</div>
         </div>
-        <?php if ($canManageAD): ?>
-        <button class="btn btn-success" id="adAddBtn" data-bs-toggle="modal" data-bs-target="#adWizardModal">
-            <i class="bi bi-plus-circle"></i> Add New Domain
-        </button>
-        <?php endif; ?>
     </div>
 
     <?php if ($message): ?>
@@ -793,7 +788,7 @@ if ($viewId > 0) {
     <div class="card mb-3">
         <div class="card-body">
             <form class="row g-2 align-items-end" method="GET">
-                <div class="col-md-7">
+                <div class="col-md-5">
                     <label class="form-label">Search AD name…</label>
                     <div class="input-group">
                         <input type="text" class="form-control" id="adSearchInput" name="q" value="<?php echo htmlspecialchars($q); ?>" placeholder="Search AD name…">
@@ -812,6 +807,18 @@ if ($viewId > 0) {
                             <option value="<?php echo $n; ?>" <?php echo $limit===$n ? 'selected' : ''; ?>><?php echo $n; ?></option>
                         <?php endforeach; ?>
                     </select>
+                </div>
+                <div class="col-md-5 text-end">
+                    <?php if ($canManageAD): ?>
+                    <button class="btn btn-success" id="adAddBtn" data-bs-toggle="modal" data-bs-target="#adWizardModal" type="button">
+                        <i class="bi bi-plus-circle"></i> Add New
+                    </button>
+                    <div class="btn-group ms-2">
+                        <button type="button" class="btn btn-outline-primary" onclick="openImportModal('ad')" title="Import"><i class="bi bi-upload"></i></button>
+                        <button type="button" class="btn btn-outline-success" onclick="exportTableToExcel('adTable', 'Ancestral_Domains')" title="Export"><i class="bi bi-file-earmark-excel"></i></button>
+                        <button type="button" class="btn btn-outline-secondary" onclick="window.print()" title="Print"><i class="bi bi-printer"></i></button>
+                    </div>
+                    <?php endif; ?>
                 </div>
             </form>
         </div>
@@ -881,7 +888,7 @@ if ($viewId > 0) {
         </div>
         <div class="card-body" id="adList">
             <div class="table-responsive">
-                <table class="table table-hover align-middle">
+                <table class="table table-hover align-middle" id="adTable">
                     <thead>
                         <tr>
                             <th>Ancestral Domain</th>

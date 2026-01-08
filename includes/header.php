@@ -799,6 +799,7 @@
             border-radius: 3px 3px 0 0;
         }
 
+
         /* Green Header Table */
         .table-custom-container {
             background: white;
@@ -833,7 +834,21 @@
             background-color: rgba(0,0,0,0.01);
         }
 
+        @media print {
+            .app-sidebar, .page-header-block button, .btn, .alert, .navbar, .form-control, .pagination, .modal, .no-print, .ad-listbar, .d-flex.gap-3 { display: none !important; }
+            .main-content { margin-left: 0 !important; padding: 0 !important; }
+            .card { box-shadow: none !important; border: none !important; }
+            .table-responsive { overflow: visible !important; }
+            table { width: 100% !important; }
+            /* Hide columns that shouldn't print like Actions */
+            th:last-child, td:last-child { display: none !important; }
+            body { background: white !important; }
+        }
+
     </style>
+    <!-- SheetJS for Excel Export/Import -->
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+
 </head>
 <body>
     <?php if (isLoggedIn()): ?>

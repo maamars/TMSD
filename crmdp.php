@@ -203,11 +203,7 @@ $conn->close();
             <h2 class="mb-0"><?php echo $tab === 'lists' ? 'LISTS' : 'CRMDP'; ?></h2>
         </div>
 
-        <?php if ($canManage && $tab === 'lists'): ?>
-            <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#crmdpModal">
-                <i class="bi bi-plus-circle"></i> ADD NEW LIST
-            </button>
-        <?php endif; ?>
+
     </div>
 
     <?php if ($message): ?>
@@ -228,7 +224,7 @@ $conn->close();
             <div class="card-body">
                 <form class="row g-2 align-items-end" method="GET">
                     <input type="hidden" name="tab" value="lists">
-                    <div class="col-md-6">
+                    <div class="col-md-5">
                         <label class="form-label fw-semibold">Search CRMDP records</label>
                         <div class="input-group">
                             <input class="form-control" name="q" value="<?php echo htmlspecialchars($q); ?>" placeholder="Search CRMDP...">
@@ -245,6 +241,18 @@ $conn->close();
                         </select>
                         <small class="text-muted">entries</small>
                     </div>
+                    <div class="col-md-5 text-end">
+                        <?php if ($canManage && $tab === 'lists'): ?>
+                            <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#crmdpModal">
+                                <i class="bi bi-plus-circle"></i> Add New
+                            </button>
+                            <div class="btn-group ms-2">
+                                <button type="button" class="btn btn-outline-primary" onclick="openImportModal('crmdp')" title="Import"><i class="bi bi-upload"></i></button>
+                                <button type="button" class="btn btn-outline-success" onclick="exportTableToExcel('crmdpTable', 'CRMDP_Records')" title="Export"><i class="bi bi-file-earmark-excel"></i></button>
+                                <button type="button" class="btn btn-outline-secondary" onclick="window.print()" title="Print"><i class="bi bi-printer"></i></button>
+                            </div>
+                        <?php endif; ?>
+                    </div>
                 </form>
             </div>
         </div>
@@ -253,7 +261,7 @@ $conn->close();
             <div class="ad-listbar">Title of the project / CP Number / Ancestral Domain</div>
             <div class="card-body" id="crmdpList">
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle">
+                    <table class="table table-hover align-middle" id="crmdpTable">
                         <thead>
                             <tr>
                                 <th>Title of the project / CP Number / Ancestral Domain</th>

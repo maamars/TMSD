@@ -210,11 +210,7 @@ for ($y = $currentYear + 1; $y >= 1990; $y--) $years[] = $y;
     <!-- Header Block -->
     <div class="page-header-block mb-3">
         <h2 class="mb-0 text-uppercase" style="font-size: 1.25rem;">ADSDPP RECORDS</h2>
-        <?php if ($canManage && $tab === 'records'): ?>
-            <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#adsdppModal">
-                <i class="bi bi-plus-circle"></i> ADD NEW ADSDPP
-            </button>
-        <?php endif; ?>
+
     </div>
 
     <div class="d-flex gap-3 align-items-center mb-3">
@@ -241,7 +237,7 @@ for ($y = $currentYear + 1; $y >= 1990; $y--) $years[] = $y;
             <div class="card-body">
                 <form class="row g-2 align-items-end" method="GET">
                     <input type="hidden" name="tab" value="records">
-                    <div class="col-md-6">
+                    <div class="col-md-5">
                         <label class="form-label fw-semibold">Search ADSDPP records</label>
                         <div class="input-group">
                             <input class="form-control" name="q" value="<?php echo htmlspecialchars($q); ?>" placeholder="Search by AD Name...">
@@ -256,6 +252,18 @@ for ($y = $currentYear + 1; $y >= 1990; $y--) $years[] = $y;
                                 <option value="<?php echo $n; ?>" <?php echo $limit===$n ? 'selected' : ''; ?>><?php echo $n; ?></option>
                             <?php endforeach; ?>
                         </select>
+                    </div>
+                    <div class="col-md-5 text-end">
+                        <?php if ($canManage && $tab === 'records'): ?>
+                            <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#adsdppModal">
+                                <i class="bi bi-plus-circle"></i> Add New
+                            </button>
+                            <div class="btn-group ms-2">
+                                <button type="button" class="btn btn-outline-primary" onclick="openImportModal('adsdpp')" title="Import"><i class="bi bi-upload"></i></button>
+                                <button type="button" class="btn btn-outline-success" onclick="exportTableToExcel('adsdppTable', 'ADSDPP_Records')" title="Export"><i class="bi bi-file-earmark-excel"></i></button>
+                                <button type="button" class="btn btn-outline-secondary" onclick="window.print()" title="Print"><i class="bi bi-printer"></i></button>
+                            </div>
+                        <?php endif; ?>
                     </div>
                 </form>
             </div>
@@ -323,7 +331,7 @@ for ($y = $currentYear + 1; $y >= 1990; $y--) $years[] = $y;
             <div class="ad-listbar">AD Name / Inclusive Years</div>
             <div class="card-body">
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle">
+                    <table class="table table-hover align-middle" id="adsdppTable">
                         <thead>
                             <tr>
                                 <th>AD Name / Inclusive Years</th>
