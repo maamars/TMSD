@@ -1,0 +1,1167 @@
+<?php
+require_once 'config/config.php';
+requireLogin();
+
+$pageTitle = 'IPO';
+require_once 'includes/header.php';
+
+$conn = getDBConnection();
+$canManage = in_array($_SESSION['user_role'], ['super_admin', 'admin'], true);
+
+$message = '';
+$messageType = '';
+
+// Location module: Region IX
+$fixedRegion = 'Region IX – Zamboanga Peninsula';
+$regionId = 0;
+$regionRes = $conn->query("SELECT id, name FROM ph_regions WHERE code='R09' LIMIT 1");
+if ($regionRes && $regionRes->num_rows > 0) {
+    $r = $regionRes->fetch_assoc();
+    $regionId = (int)$r['id'];
+    $fixedRegion = $r['name'];
+}
+
+// Filters
+$q = sanitizeInput($_GET['q'] ?? '');
+$limit = isset($_GET['limit']) ? max(10, min(100, intval($_GET['limit']))) : 10;
+$viewId = isset($_GET['view']) ? intval($_GET['view']) : 0;
+$viewRow = null;
+
+// Create IPO
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canManage) {
+    $action = $_POST['action'] ?? '';
+    if ($action === 'create_ipo') {
+        $ipo_name = trim($_POST['ipo_name'] ?? '');
+        $description = trim($_POST['description'] ?? '');
+        $ipo_type = trim($_POST['ipo_type'] ?? '');
+        $ad_id = isset($_POST['ad_id']) && $_POST['ad_id'] !== '' ? intval($_POST['ad_id']) : null;
+        $registration_no = trim($_POST['registration_no'] ?? '');
+        $registration_body = trim($_POST['registration_body'] ?? '');
+        $date_of_registration = !empty($_POST['date_of_registration']) ? $_POST['date_of_registration'] : null;
+        $date_of_expiration = !empty($_POST['date_of_expiration']) ? $_POST['date_of_expiration'] : null;
+        
+        // Location fields
+        $province_id = isset($_POST['province_id']) ? intval($_POST['province_id']) : 0;
+        $lgu_id = isset($_POST['lgu_id']) ? intval($_POST['lgu_id']) : 0;
+        $independent_city_id = isset($_POST['independent_city_id']) ? intval($_POST['independent_city_id']) : 0;
+        if ($independent_city_id > 0) {
+            $province_id = 0;
+            $lgu_id = $independent_city_id;
+        }
+        
+        $region = $fixedRegion;
+        $province = '';
+        $municipality = '';
+        $district = sanitizeInput($_POST['district'] ?? '');
+        
+        // Resolve Province/LGU names
+        if ($lgu_id > 0) {
+            $stmt = $conn->prepare("SELECT id, name, lgu_type, province_id FROM ph_lgus WHERE id = ? AND region_id = ? LIMIT 1");
+            $stmt->bind_param("ii", $lgu_id, $regionId);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            $lguRow = $res->fetch_assoc();
+            $stmt->close();
+            
+            if ($lguRow) {
+                $municipality = $lguRow['name'];
+                if ($lguRow['lgu_type'] !== 'independent_city') {
+                    $provId = (int)$lguRow['province_id'];
+                    $stmt = $conn->prepare("SELECT name FROM ph_provinces WHERE id = ? AND region_id = ? LIMIT 1");
+                    $stmt->bind_param("ii", $provId, $regionId);
+                    $stmt->execute();
+                    $res = $stmt->get_result();
+                    $provRow = $res->fetch_assoc();
+                    $stmt->close();
+                    $province = $provRow['name'] ?? '';
+                    $district = 'N/A';
+                } else {
+                    $districts = [];
+                    $stmt = $conn->prepare("SELECT name FROM ph_lgu_districts WHERE lgu_id = ? ORDER BY sort_order, name");
+                    $stmt->bind_param("i", $lgu_id);
+                    $stmt->execute();
+                    $res = $stmt->get_result();
+                    while ($drow = $res->fetch_assoc()) $districts[] = $drow['name'];
+                    $stmt->close();
+                    if (!in_array($district, $districts, true)) {
+                        $district = $districts[0] ?? 'N/A';
+                    }
+                }
+            }
+        }
+        
+        // Barangay
+        $barangay_id = isset($_POST['barangay_id']) ? intval($_POST['barangay_id']) : 0;
+        $barangay_text = sanitizeInput($_POST['barangay_text'] ?? '');
+        $barangay = $barangay_text;
+        if ($barangay_id > 0) {
+            $stmt = $conn->prepare("SELECT name FROM ph_barangays WHERE id = ? AND lgu_id = ? LIMIT 1");
+            $stmt->bind_param("ii", $barangay_id, $lgu_id);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            $brow = $res->fetch_assoc();
+            $stmt->close();
+            if ($brow && isset($brow['name'])) $barangay = $brow['name'];
+        }
+        
+        // ADMO fields
+        $admo_address = trim($_POST['admo_address'] ?? '');
+        $admo_contact_person = trim($_POST['admo_contact_person'] ?? '');
+        $contact_number = trim($_POST['contact_number'] ?? '');
+        $email = trim($_POST['email'] ?? '');
+        $warm_bodies = isset($_POST['warm_bodies']) && $_POST['warm_bodies'] !== '' ? intval($_POST['warm_bodies']) : null;
+        
+        if (empty($ipo_name)) {
+            $message = 'Please enter IPO Name.';
+            $messageType = 'danger';
+        } elseif (empty($ipo_type)) {
+            $message = 'Please select IPO Type.';
+            $messageType = 'danger';
+        } else {
+            $created_by = $_SESSION['user_id'];
+            $ad_id_val = $ad_id !== null ? $ad_id : 0;
+            $warm_bodies_val = $warm_bodies !== null ? $warm_bodies : 0;
+            
+            $stmt = $conn->prepare("
+                INSERT INTO ipo_records
+                (ipo_name, description, ipo_type, ad_id, registration_no, registration_body, date_of_registration, date_of_expiration,
+                 region, province, municipality, district, barangay, admo_address, admo_contact_person, contact_number, email, warm_bodies, created_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+            
+            $stmt->bind_param(
+                "sssississssssssssii",
+                $ipo_name,
+                $description,
+                $ipo_type,
+                $ad_id_val,
+                $registration_no,
+                $registration_body,
+                $date_of_registration,
+                $date_of_expiration,
+                $region,
+                $province,
+                $municipality,
+                $district,
+                $barangay,
+                $admo_address,
+                $admo_contact_person,
+                $contact_number,
+                $email,
+                $warm_bodies_val,
+                $created_by
+            );
+            
+            if ($stmt->execute()) {
+                $newId = $conn->insert_id;
+                // Update NULL values if they were set to 0
+                if ($ad_id === null || $warm_bodies === null) {
+                    $updates = [];
+                    if ($ad_id === null) $updates[] = "ad_id = NULL";
+                    if ($warm_bodies === null) $updates[] = "warm_bodies = NULL";
+                    if (!empty($updates)) {
+                        $conn->query("UPDATE ipo_records SET " . implode(", ", $updates) . " WHERE id = " . intval($newId));
+                    }
+                }
+                logActivity($conn, 'create', 'ipo_records', $newId, 'Created IPO: ' . $ipo_name);
+                $message = 'IPO record created successfully.';
+                $messageType = 'success';
+            } else {
+                $message = 'Error creating IPO: ' . $conn->error;
+                $messageType = 'danger';
+            }
+            $stmt->close();
+        }
+    }
+    
+    // Update IPO
+    if ($action === 'update_ipo') {
+        $ipo_id = isset($_POST['ipo_id']) ? intval($_POST['ipo_id']) : 0;
+        if ($ipo_id <= 0) {
+            $message = 'Invalid record selected for update.';
+            $messageType = 'danger';
+        } else {
+            // Ensure record exists
+            $stmt = $conn->prepare("SELECT id, ipo_name FROM ipo_records WHERE id = ? AND status='active' LIMIT 1");
+            $stmt->bind_param("i", $ipo_id);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            $existing = $res->fetch_assoc();
+            $stmt->close();
+            
+            if (!$existing) {
+                $message = 'Record not found.';
+                $messageType = 'danger';
+            } else {
+                $ipo_name = trim($_POST['ipo_name'] ?? '');
+                $description = trim($_POST['description'] ?? '');
+                $ipo_type = trim($_POST['ipo_type'] ?? '');
+                $ad_id = isset($_POST['ad_id']) && $_POST['ad_id'] !== '' ? intval($_POST['ad_id']) : null;
+                $registration_no = trim($_POST['registration_no'] ?? '');
+                $registration_body = trim($_POST['registration_body'] ?? '');
+                $date_of_registration = !empty($_POST['date_of_registration']) ? $_POST['date_of_registration'] : null;
+                $date_of_expiration = !empty($_POST['date_of_expiration']) ? $_POST['date_of_expiration'] : null;
+                
+                // Location fields
+                $province_id = isset($_POST['province_id']) ? intval($_POST['province_id']) : 0;
+                $lgu_id = isset($_POST['lgu_id']) ? intval($_POST['lgu_id']) : 0;
+                $independent_city_id = isset($_POST['independent_city_id']) ? intval($_POST['independent_city_id']) : 0;
+                if ($independent_city_id > 0) {
+                    $province_id = 0;
+                    $lgu_id = $independent_city_id;
+                }
+                
+                $region = $fixedRegion;
+                $province = '';
+                $municipality = '';
+                $district = sanitizeInput($_POST['district'] ?? '');
+                
+                // Resolve Province/LGU names
+                if ($lgu_id > 0) {
+                    $stmt = $conn->prepare("SELECT id, name, lgu_type, province_id FROM ph_lgus WHERE id = ? AND region_id = ? LIMIT 1");
+                    $stmt->bind_param("ii", $lgu_id, $regionId);
+                    $stmt->execute();
+                    $res = $stmt->get_result();
+                    $lguRow = $res->fetch_assoc();
+                    $stmt->close();
+                    
+                    if ($lguRow) {
+                        $municipality = $lguRow['name'];
+                        if ($lguRow['lgu_type'] !== 'independent_city') {
+                            $provId = (int)$lguRow['province_id'];
+                            $stmt = $conn->prepare("SELECT name FROM ph_provinces WHERE id = ? AND region_id = ? LIMIT 1");
+                            $stmt->bind_param("ii", $provId, $regionId);
+                            $stmt->execute();
+                            $res = $stmt->get_result();
+                            $provRow = $res->fetch_assoc();
+                            $stmt->close();
+                            $province = $provRow['name'] ?? '';
+                            $district = 'N/A';
+                        } else {
+                            $districts = [];
+                            $stmt = $conn->prepare("SELECT name FROM ph_lgu_districts WHERE lgu_id = ? ORDER BY sort_order, name");
+                            $stmt->bind_param("i", $lgu_id);
+                            $stmt->execute();
+                            $res = $stmt->get_result();
+                            while ($drow = $res->fetch_assoc()) $districts[] = $drow['name'];
+                            $stmt->close();
+                            if (!in_array($district, $districts, true)) {
+                                $district = $districts[0] ?? 'N/A';
+                            }
+                        }
+                    }
+                }
+                
+                // Barangay
+                $barangay_id = isset($_POST['barangay_id']) ? intval($_POST['barangay_id']) : 0;
+                $barangay_text = sanitizeInput($_POST['barangay_text'] ?? '');
+                $barangay = $barangay_text;
+                if ($barangay_id > 0) {
+                    $stmt = $conn->prepare("SELECT name FROM ph_barangays WHERE id = ? AND lgu_id = ? LIMIT 1");
+                    $stmt->bind_param("ii", $barangay_id, $lgu_id);
+                    $stmt->execute();
+                    $res = $stmt->get_result();
+                    $brow = $res->fetch_assoc();
+                    $stmt->close();
+                    if ($brow && isset($brow['name'])) $barangay = $brow['name'];
+                }
+                
+                // ADMO fields
+                $admo_address = trim($_POST['admo_address'] ?? '');
+                $admo_contact_person = trim($_POST['admo_contact_person'] ?? '');
+                $contact_number = trim($_POST['contact_number'] ?? '');
+                $email = trim($_POST['email'] ?? '');
+                $warm_bodies = isset($_POST['warm_bodies']) && $_POST['warm_bodies'] !== '' ? intval($_POST['warm_bodies']) : null;
+                
+                if (empty($ipo_name)) {
+                    $message = 'Please enter IPO Name.';
+                    $messageType = 'danger';
+                } elseif (empty($ipo_type)) {
+                    $message = 'Please select IPO Type.';
+                    $messageType = 'danger';
+                } else {
+                    $ad_id_val = $ad_id !== null ? $ad_id : 0;
+                    $warm_bodies_val = $warm_bodies !== null ? $warm_bodies : 0;
+                    
+                    $stmt = $conn->prepare("
+                        UPDATE ipo_records SET
+                        ipo_name = ?, description = ?, ipo_type = ?, ad_id = ?, registration_no = ?, registration_body = ?,
+                        date_of_registration = ?, date_of_expiration = ?, region = ?, province = ?, municipality = ?,
+                        district = ?, barangay = ?, admo_address = ?, admo_contact_person = ?, contact_number = ?,
+                        email = ?, warm_bodies = ?
+                        WHERE id = ?
+                    ");
+                    
+                    $stmt->bind_param(
+                        "sssississssssssssii",
+                        $ipo_name,
+                        $description,
+                        $ipo_type,
+                        $ad_id_val,
+                        $registration_no,
+                        $registration_body,
+                        $date_of_registration,
+                        $date_of_expiration,
+                        $region,
+                        $province,
+                        $municipality,
+                        $district,
+                        $barangay,
+                        $admo_address,
+                        $admo_contact_person,
+                        $contact_number,
+                        $email,
+                        $warm_bodies_val,
+                        $ipo_id
+                    );
+                    
+                    if ($stmt->execute()) {
+                        // Update NULL values if needed
+                        if ($ad_id === null || $warm_bodies === null) {
+                            $updates = [];
+                            if ($ad_id === null) $updates[] = "ad_id = NULL";
+                            if ($warm_bodies === null) $updates[] = "warm_bodies = NULL";
+                            if (!empty($updates)) {
+                                $conn->query("UPDATE ipo_records SET " . implode(", ", $updates) . " WHERE id = " . intval($ipo_id));
+                            }
+                        }
+                        logActivity($conn, 'update', 'ipo_records', $ipo_id, 'Updated IPO: ' . $ipo_name);
+                        $message = 'IPO record updated successfully.';
+                        $messageType = 'success';
+                        // Refresh view
+                        header("Location: ipo.php?" . http_build_query(['view' => $ipo_id, 'q' => $q, 'limit' => $limit]) . "#adList");
+                        exit;
+                    } else {
+                        $message = 'Error updating IPO: ' . $conn->error;
+                        $messageType = 'danger';
+                    }
+                    $stmt->close();
+                }
+            }
+        }
+    }
+}
+
+// AD dropdown options
+$adOptions = [];
+$res = $conn->query("SELECT id, ad_name FROM ancestral_domains WHERE status='active' ORDER BY ad_name");
+if ($res) {
+    while ($r = $res->fetch_assoc()) $adOptions[] = $r;
+}
+
+// Status metrics
+$metrics = [
+    'registered' => 0,
+    'not_registered' => 0,
+    'expiring' => 0,
+    'expired' => 0,
+    'officers_expiring' => 0,
+    'officers_expired' => 0,
+];
+
+$today = date('Y-m-d');
+$expiringDate = date('Y-m-d', strtotime('+30 days'));
+
+$res = $conn->query("
+    SELECT 
+        CASE 
+            WHEN registration_no IS NOT NULL AND registration_no != '' THEN 'registered'
+            ELSE 'not_registered'
+        END as reg_status,
+        date_of_expiration
+    FROM ipo_records 
+    WHERE status='active'
+");
+if ($res) {
+    while ($r = $res->fetch_assoc()) {
+        if ($r['reg_status'] === 'registered') {
+            $metrics['registered']++;
+        } else {
+            $metrics['not_registered']++;
+        }
+        
+        if ($r['date_of_expiration']) {
+            if ($r['date_of_expiration'] < $today) {
+                $metrics['expired']++;
+            } elseif ($r['date_of_expiration'] <= $expiringDate) {
+                $metrics['expiring']++;
+            }
+        }
+    }
+}
+
+// List query
+$whereClause = "i.status='active'";
+$params = [];
+$types = '';
+
+if ($q !== '') {
+    $whereClause .= " AND (i.ipo_name LIKE ? OR d.ad_name LIKE ? OR i.registration_no LIKE ?)";
+    $searchTerm = '%' . $q . '%';
+    $params = [$searchTerm, $searchTerm, $searchTerm];
+    $types = 'sss';
+}
+
+$sql = "
+    SELECT i.id, i.ipo_name, i.registration_no, i.date_of_registration, i.date_of_expiration, i.created_at,
+           d.ad_name
+    FROM ipo_records i
+    LEFT JOIN ancestral_domains d ON i.ad_id = d.id
+    WHERE $whereClause
+    ORDER BY i.created_at DESC
+    LIMIT ?
+";
+
+if (!empty($params)) {
+    $params[] = $limit;
+    $types .= 'i';
+    $stmt = $conn->prepare($sql);
+    $stmt->bind_param($types, ...$params);
+} else {
+    $stmt = $conn->prepare($sql);
+    $stmt->bind_param("i", $limit);
+}
+
+$stmt->execute();
+$ipoList = $stmt->get_result();
+$stmt->close();
+
+// Get view row if viewing details
+$viewAdName = null;
+if ($viewId > 0) {
+    $stmt = $conn->prepare("SELECT * FROM ipo_records WHERE id = ? AND status='active' LIMIT 1");
+    $stmt->bind_param("i", $viewId);
+    $stmt->execute();
+    $viewRes = $stmt->get_result();
+    $viewRow = $viewRes->fetch_assoc();
+    $stmt->close();
+    
+    // Get AD name for view and resolve location IDs for edit mode
+    $viewAdName = null;
+    $viewProvinceId = null;
+    $viewLguId = null;
+    $viewBarangayId = null;
+    
+    if ($viewRow && isset($viewRow['ad_id']) && $viewRow['ad_id']) {
+        $stmt = $conn->prepare("SELECT ad_name FROM ancestral_domains WHERE id = ? LIMIT 1");
+        $stmt->bind_param("i", $viewRow['ad_id']);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        if ($res && $res->num_rows > 0) {
+            $viewAdName = $res->fetch_assoc()['ad_name'];
+        }
+        $stmt->close();
+    }
+    
+    // Resolve location IDs from stored names for edit mode
+    if ($viewRow && $viewRow['province'] && $viewRow['municipality']) {
+        // Find province ID
+        $stmt = $conn->prepare("SELECT id FROM ph_provinces WHERE region_id = ? AND name = ? LIMIT 1");
+        $stmt->bind_param("is", $regionId, $viewRow['province']);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        if ($res && $res->num_rows > 0) {
+            $viewProvinceId = $res->fetch_assoc()['id'];
+        }
+        $stmt->close();
+        
+        // Find LGU ID
+        if ($viewProvinceId) {
+            $stmt = $conn->prepare("SELECT id FROM ph_lgus WHERE region_id = ? AND province_id = ? AND name = ? LIMIT 1");
+            $stmt->bind_param("iis", $regionId, $viewProvinceId, $viewRow['municipality']);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            if ($res && $res->num_rows > 0) {
+                $viewLguId = $res->fetch_assoc()['id'];
+            }
+            $stmt->close();
+        }
+        
+        // Find barangay ID
+        if ($viewLguId && $viewRow['barangay']) {
+            $stmt = $conn->prepare("SELECT id FROM ph_barangays WHERE lgu_id = ? AND name = ? LIMIT 1");
+            $stmt->bind_param("is", $viewLguId, $viewRow['barangay']);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            if ($res && $res->num_rows > 0) {
+                $viewBarangayId = $res->fetch_assoc()['id'];
+            }
+            $stmt->close();
+        }
+    }
+}
+
+$conn->close();
+?>
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+        <h2 class="mb-0">IPO</h2>
+        <?php if ($canManage): ?>
+            <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#ipoModal">
+                <i class="bi bi-plus-circle"></i> Add New IPO
+            </button>
+        <?php endif; ?>
+    </div>
+
+    <?php if ($message): ?>
+        <div class="alert alert-<?php echo $messageType; ?> alert-dismissible fade show" role="alert">
+            <?php echo $message; ?>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    <?php endif; ?>
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <form class="row g-2 align-items-end" method="GET">
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold">Search IPO</label>
+                    <div class="input-group">
+                        <input class="form-control" name="q" value="<?php echo htmlspecialchars($q); ?>" placeholder="Search IPO Name, AD Name, Registration No.">
+                        <button class="btn btn-primary" type="submit"><i class="bi bi-search"></i> Search</button>
+                        <a class="btn btn-outline-secondary" href="ipo.php?<?php echo http_build_query(['limit'=>$limit]); ?>">Clear</a>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold">Show</label>
+                    <select class="form-select" name="limit" onchange="this.form.submit()">
+                        <?php foreach ([10,25,50,100] as $n): ?>
+                            <option value="<?php echo $n; ?>" <?php echo $limit===$n ? 'selected' : ''; ?>><?php echo $n; ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Status Cards -->
+    <div class="row g-3 mb-3">
+        <div class="col-md-6">
+            <div class="card stat-card">
+                <div class="card-body">
+                    <h6 class="card-title">IPO Registration Status</h6>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <div class="text-muted small">Registered</div>
+                            <div class="stat-value"><?php echo $metrics['registered']; ?></div>
+                        </div>
+                        <div class="col-6">
+                            <div class="text-muted small">Not Registered</div>
+                            <div class="stat-value"><?php echo $metrics['not_registered']; ?></div>
+                        </div>
+                        <div class="col-6">
+                            <div class="text-muted small">Expiring</div>
+                            <div class="stat-value"><?php echo $metrics['expiring']; ?></div>
+                        </div>
+                        <div class="col-6">
+                            <div class="text-muted small">Expired</div>
+                            <div class="stat-value"><?php echo $metrics['expired']; ?></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card stat-card">
+                <div class="card-body">
+                    <h6 class="card-title">IPO Officers Term Alerts</h6>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <div class="text-muted small">Expiring</div>
+                            <div class="stat-value"><?php echo $metrics['officers_expiring']; ?></div>
+                        </div>
+                        <div class="col-6">
+                            <div class="text-muted small">Expired</div>
+                            <div class="stat-value"><?php echo $metrics['officers_expired']; ?></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- IPO List Table -->
+    <div class="card" id="adList">
+        <div class="ad-listbar">
+            IPO Name / AD Name
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead>
+                        <tr>
+                            <th>IPO Name</th>
+                            <th>AD Name</th>
+                            <th>Registration No.</th>
+                            <th>Date of Registration</th>
+                            <th>Date of Expiration</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if ($ipoList && $ipoList->num_rows > 0): ?>
+                            <?php while ($row = $ipoList->fetch_assoc()): ?>
+                                <tr>
+                                    <td>
+                                        <div class="fw-semibold"><?php echo htmlspecialchars($row['ipo_name']); ?></div>
+                                        <?php if ($row['ad_name']): ?>
+                                            <div class="text-muted" style="font-size:0.95rem;">
+                                                <?php echo htmlspecialchars($row['ad_name']); ?>
+                                            </div>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td><?php echo htmlspecialchars($row['ad_name'] ?? '—'); ?></td>
+                                    <td><?php echo htmlspecialchars($row['registration_no'] ?? '—'); ?></td>
+                                    <td><?php echo $row['date_of_registration'] ? date('M d, Y', strtotime($row['date_of_registration'])) : '—'; ?></td>
+                                    <td><?php echo $row['date_of_expiration'] ? date('M d, Y', strtotime($row['date_of_expiration'])) : '—'; ?></td>
+                                    <td class="text-end">
+                                        <?php
+                                            $isOpen = ($viewRow && (int)$viewRow['id'] === (int)$row['id']);
+                                            $qsOpen = http_build_query([
+                                                'q' => $q,
+                                                'limit' => $limit,
+                                                'view' => $row['id']
+                                            ]);
+                                            $qsClose = http_build_query([
+                                                'q' => $q,
+                                                'limit' => $limit,
+                                            ]);
+                                        ?>
+                                        <?php if ($isOpen): ?>
+                                            <a class="btn btn-sm btn-outline-primary" href="ipo.php?<?php echo $qsClose; ?>#adList">
+                                                View
+                                            </a>
+                                        <?php else: ?>
+                                            <a class="btn btn-sm btn-outline-primary" href="ipo.php?<?php echo $qsOpen; ?>#adList">
+                                                View
+                                            </a>
+                                        <?php endif; ?>
+                                    </td>
+                                </tr>
+
+                                <?php if ($viewRow && (int)$viewRow['id'] === (int)$row['id']): ?>
+                                <tr>
+                                    <td colspan="6" class="p-0">
+                                        <div class="ad-detail">
+                                            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                                                <div>
+                                                    <div class="fw-bold" style="font-size: 15px;"><?php echo htmlspecialchars($viewRow['ipo_name']); ?></div>
+                                                    <div class="ad-row-meta mt-1">
+                                                        <span class="meta-item"><i class="bi bi-building"></i> <?php echo htmlspecialchars($viewRow['ipo_type']); ?></span>
+                                                        <?php if ($viewAdName): ?>
+                                                            <span class="meta-item"><i class="bi bi-house-door"></i> <?php echo htmlspecialchars($viewAdName); ?></span>
+                                                        <?php endif; ?>
+                                                        <?php if ($viewRow['registration_no']): ?>
+                                                            <span class="meta-item"><i class="bi bi-file-text"></i> Reg. No: <?php echo htmlspecialchars($viewRow['registration_no']); ?></span>
+                                                        <?php endif; ?>
+                                                        <span class="meta-item"><i class="bi bi-calendar3"></i> <?php echo date('M d, Y h:i A', strtotime($viewRow['created_at'])); ?></span>
+                                                    </div>
+                                                </div>
+                                                <div class="d-flex gap-2">
+                                                    <a class="btn btn-sm btn-outline-secondary" href="ipo.php?<?php echo http_build_query(['q'=>$q,'limit'=>$limit]); ?>#adList">Close</a>
+                                                    <?php if ($canManage): ?>
+                                                        <button class="btn btn-sm btn-success" type="button" id="ipoEditBtn" data-bs-toggle="modal" data-bs-target="#ipoModal">Edit</button>
+                                                    <?php endif; ?>
+                                                </div>
+                                            </div>
+
+                                            <div class="row g-3">
+                                                <div class="col-lg-8">
+                                                    <h6 class="mb-2">Basic Information</h6>
+                                                    <div class="ad-kv">
+                                                        <div>
+                                                            <div class="k">IPO Name</div>
+                                                            <div class="v"><?php echo htmlspecialchars($viewRow['ipo_name']); ?></div>
+                                                        </div>
+                                                        <div>
+                                                            <div class="k">Description</div>
+                                                            <div class="v"><?php echo $viewRow['description'] ? htmlspecialchars($viewRow['description']) : '—'; ?></div>
+                                                        </div>
+                                                        <div>
+                                                            <div class="k">IPO Type</div>
+                                                            <div class="v"><?php echo htmlspecialchars($viewRow['ipo_type']); ?></div>
+                                                        </div>
+                                                        <div>
+                                                            <div class="k">AD Name</div>
+                                                            <div class="v"><?php echo $viewAdName ? htmlspecialchars($viewAdName) : '—'; ?></div>
+                                                        </div>
+                                                        <div>
+                                                            <div class="k">Registration No.</div>
+                                                            <div class="v"><?php echo $viewRow['registration_no'] ? htmlspecialchars($viewRow['registration_no']) : '—'; ?></div>
+                                                        </div>
+                                                        <div>
+                                                            <div class="k">Registration Body</div>
+                                                            <div class="v"><?php echo $viewRow['registration_body'] ? htmlspecialchars($viewRow['registration_body']) : '—'; ?></div>
+                                                        </div>
+                                                        <div>
+                                                            <div class="k">Date of Registration</div>
+                                                            <div class="v"><?php echo $viewRow['date_of_registration'] ? date('M d, Y', strtotime($viewRow['date_of_registration'])) : '—'; ?></div>
+                                                        </div>
+                                                        <div>
+                                                            <div class="k">Date of Expiration</div>
+                                                            <div class="v"><?php echo $viewRow['date_of_expiration'] ? date('M d, Y', strtotime($viewRow['date_of_expiration'])) : '—'; ?></div>
+                                                        </div>
+                                                    </div>
+
+                                                    <h6 class="mb-2 mt-4">Location</h6>
+                                                    <div class="ad-kv">
+                                                        <div>
+                                                            <div class="k">Region</div>
+                                                            <div class="v"><?php echo $viewRow['region'] ? htmlspecialchars($viewRow['region']) : '—'; ?></div>
+                                                        </div>
+                                                        <div>
+                                                            <div class="k">Province</div>
+                                                            <div class="v"><?php echo $viewRow['province'] ? htmlspecialchars($viewRow['province']) : '—'; ?></div>
+                                                        </div>
+                                                        <div>
+                                                            <div class="k">Municipality</div>
+                                                            <div class="v"><?php echo $viewRow['municipality'] ? htmlspecialchars($viewRow['municipality']) : '—'; ?></div>
+                                                        </div>
+                                                        <div>
+                                                            <div class="k">District</div>
+                                                            <div class="v"><?php echo $viewRow['district'] && $viewRow['district'] !== 'N/A' ? htmlspecialchars($viewRow['district']) : '—'; ?></div>
+                                                        </div>
+                                                        <div>
+                                                            <div class="k">Barangay</div>
+                                                            <div class="v"><?php echo $viewRow['barangay'] ? htmlspecialchars($viewRow['barangay']) : '—'; ?></div>
+                                                        </div>
+                                                    </div>
+
+                                                    <h6 class="mb-2 mt-4">ADMO Details</h6>
+                                                    <div class="ad-kv">
+                                                        <div>
+                                                            <div class="k">ADMO Address</div>
+                                                            <div class="v"><?php echo $viewRow['admo_address'] ? htmlspecialchars($viewRow['admo_address']) : '—'; ?></div>
+                                                        </div>
+                                                        <div>
+                                                            <div class="k">Contact Person</div>
+                                                            <div class="v"><?php echo $viewRow['admo_contact_person'] ? htmlspecialchars($viewRow['admo_contact_person']) : '—'; ?></div>
+                                                        </div>
+                                                        <div>
+                                                            <div class="k">Contact Number</div>
+                                                            <div class="v"><?php echo $viewRow['contact_number'] ? htmlspecialchars($viewRow['contact_number']) : '—'; ?></div>
+                                                        </div>
+                                                        <div>
+                                                            <div class="k">Email</div>
+                                                            <div class="v"><?php echo $viewRow['email'] ? htmlspecialchars($viewRow['email']) : '—'; ?></div>
+                                                        </div>
+                                                        <div>
+                                                            <div class="k">Warm Bodies</div>
+                                                            <div class="v"><?php echo $viewRow['warm_bodies'] !== null ? number_format($viewRow['warm_bodies']) : '—'; ?></div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <div class="col-lg-4">
+                                                    <h6 class="mb-2">Record Information</h6>
+                                                    <div class="ad-kv">
+                                                        <div>
+                                                            <div class="k">Created At</div>
+                                                            <div class="v"><?php echo $viewRow['created_at'] ? date('M d, Y h:i A', strtotime($viewRow['created_at'])) : '—'; ?></div>
+                                                        </div>
+                                                        <div>
+                                                            <div class="k">Updated At</div>
+                                                            <div class="v"><?php echo $viewRow['updated_at'] ? date('M d, Y h:i A', strtotime($viewRow['updated_at'])) : '—'; ?></div>
+                                                        </div>
+                                                        <div>
+                                                            <div class="k">Status</div>
+                                                            <div class="v"><span class="ad-chip"><?php echo htmlspecialchars($viewRow['status']); ?></span></div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                                <?php endif; ?>
+                            <?php endwhile; ?>
+                        <?php else: ?>
+                            <tr>
+                                <td colspan="6" class="text-center text-muted">No IPO records found.</td>
+                            </tr>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<?php if ($canManage): ?>
+<!-- Add New IPO Modal -->
+<div class="modal fade" id="ipoModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title mb-0" id="ipoModalTitle">Add New IPO</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" id="ipoForm" class="needs-validation" novalidate>
+                <input type="hidden" name="action" id="ipoAction" value="create_ipo">
+                <input type="hidden" name="ipo_id" id="ipoId" value="">
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-12">
+                            <label class="form-label">IPO NAME <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" name="ipo_name" placeholder="Enter IPO Name" required>
+                            <div class="invalid-feedback">Please enter IPO Name.</div>
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label">DESCRIPTION</label>
+                            <textarea class="form-control" name="description" rows="3" placeholder="Enter Description"></textarea>
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label">IPO TYPE <span class="text-danger">*</span></label>
+                            <select class="form-select" name="ipo_type" required>
+                                <option value="">Select IPO Type</option>
+                                <option value="Indigenous Peoples Organization">Indigenous Peoples Organization</option>
+                                <option value="Indigenous Political Structure">Indigenous Political Structure</option>
+                                <option value="Other">Other</option>
+                            </select>
+                            <div class="invalid-feedback">Please select IPO Type.</div>
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label">AD NAME</label>
+                            <select class="form-select" name="ad_id">
+                                <option value="">Select AD Name (Optional)</option>
+                                <?php foreach ($adOptions as $ad): ?>
+                                    <option value="<?php echo (int)$ad['id']; ?>"><?php echo htmlspecialchars($ad['ad_name']); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">REGISTRATION NO.</label>
+                            <input type="text" class="form-control" name="registration_no" placeholder="Enter Registration No.">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">REGISTRATION BODY</label>
+                            <select class="form-select" name="registration_body">
+                                <option value="">Select Registration Body</option>
+                                <option value="NCIP">NCIP</option>
+                                <option value="SEC">SEC</option>
+                                <option value="DOLE">DOLE</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">DATE OF REGISTRATION</label>
+                            <input type="date" class="form-control" name="date_of_registration">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">DATE OF EXPIRATION</label>
+                            <input type="date" class="form-control" name="date_of_expiration">
+                        </div>
+                        
+                        <div class="col-12"><hr></div>
+                        <div class="col-12"><h6 class="mb-3">Location</h6></div>
+                        
+                        <div class="col-md-6">
+                            <label class="form-label">Region</label>
+                            <input type="text" class="form-control" value="<?php echo htmlspecialchars($fixedRegion); ?>" readonly>
+                            <input type="hidden" name="region_id" value="<?php echo $regionId; ?>">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Province</label>
+                            <select class="form-select" id="ipoProvinceSelect" name="province_id">
+                                <option value="">Select Province</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Municipality</label>
+                            <select class="form-select" id="ipoLguSelect" name="lgu_id">
+                                <option value="">Select Municipality</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Barangay</label>
+                            <select class="form-select" id="ipoBarangaySelect" name="barangay_id">
+                                <option value="">Select Barangay</option>
+                            </select>
+                        </div>
+                        
+                        <div class="col-12"><hr></div>
+                        <div class="col-12"><h6 class="mb-3">ADMO Details</h6></div>
+                        
+                        <div class="col-md-12">
+                            <label class="form-label">ADMO ADDRESS</label>
+                            <input type="text" class="form-control" name="admo_address" placeholder="Enter ADMO Address">
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label">ADMO NAME OF CONTACT PERSON</label>
+                            <input type="text" class="form-control" name="admo_contact_person" placeholder="Enter Contact Person's Name">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">CONTACT NUMBER</label>
+                            <input type="text" class="form-control" name="contact_number" placeholder="Enter Contact Number Details">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">EMAIL</label>
+                            <input type="email" class="form-control" name="email" placeholder="Enter Email Address">
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label">HOW MANY WARM BODIES REPORTING TO ADMO?</label>
+                            <input type="number" class="form-control" name="warm_bodies" min="0" placeholder="Enter Number of Warm Bodies">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success" id="ipoSubmitBtn">Submit</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
+<script>
+// IPO Edit functionality
+(function() {
+    const modal = document.getElementById('ipoModal');
+    const form = document.getElementById('ipoForm');
+    const actionEl = document.getElementById('ipoAction');
+    const idEl = document.getElementById('ipoId');
+    const submitBtn = document.getElementById('ipoSubmitBtn');
+    const editBtn = document.getElementById('ipoEditBtn');
+    const addBtn = document.querySelector('[data-bs-target="#ipoModal"]');
+    
+    if (!modal || !form || !actionEl || !idEl || !submitBtn) return;
+    
+    const f = (name) => form.querySelector(`[name="${name}"]`);
+    
+    function setCreateMode() {
+        actionEl.value = 'create_ipo';
+        idEl.value = '';
+        submitBtn.textContent = 'Submit';
+        const modalTitle = document.getElementById('ipoModalTitle');
+        if (modalTitle) modalTitle.textContent = 'Add New IPO';
+        form.reset();
+        
+        // Reset location dropdowns
+        const provinceSelect = document.getElementById('ipoProvinceSelect');
+        const lguSelect = document.getElementById('ipoLguSelect');
+        const barangaySelect = document.getElementById('ipoBarangaySelect');
+        
+        if (provinceSelect) provinceSelect.value = '';
+        if (lguSelect) {
+            lguSelect.innerHTML = '<option value="">Select Municipality</option>';
+        }
+        if (barangaySelect) {
+            barangaySelect.innerHTML = '<option value="">Select Barangay</option>';
+        }
+    }
+    
+    async function setEditMode() {
+        const viewData = <?php echo $viewRow ? json_encode($viewRow) : 'null'; ?>;
+        if (!viewData || !viewData.id) return;
+        
+        actionEl.value = 'update_ipo';
+        idEl.value = String(viewData.id);
+        submitBtn.textContent = 'Update';
+        const modalTitle = document.getElementById('ipoModalTitle');
+        if (modalTitle) modalTitle.textContent = 'Edit IPO';
+        
+        // Fill form fields
+        if (f('ipo_name')) f('ipo_name').value = viewData.ipo_name || '';
+        if (f('description')) f('description').value = viewData.description || '';
+        if (f('ipo_type')) f('ipo_type').value = viewData.ipo_type || '';
+        if (f('ad_id')) f('ad_id').value = viewData.ad_id || '';
+        if (f('registration_no')) f('registration_no').value = viewData.registration_no || '';
+        if (f('registration_body')) f('registration_body').value = viewData.registration_body || '';
+        if (f('date_of_registration')) f('date_of_registration').value = viewData.date_of_registration || '';
+        if (f('date_of_expiration')) f('date_of_expiration').value = viewData.date_of_expiration || '';
+        if (f('admo_address')) f('admo_address').value = viewData.admo_address || '';
+        if (f('admo_contact_person')) f('admo_contact_person').value = viewData.admo_contact_person || '';
+        if (f('contact_number')) f('contact_number').value = viewData.contact_number || '';
+        if (f('email')) f('email').value = viewData.email || '';
+        if (f('warm_bodies')) f('warm_bodies').value = viewData.warm_bodies || '';
+        
+        // Load location data using resolved IDs
+        const regionId = <?php echo $regionId; ?>;
+        const provinceSelect = document.getElementById('ipoProvinceSelect');
+        const lguSelect = document.getElementById('ipoLguSelect');
+        const barangaySelect = document.getElementById('ipoBarangaySelect');
+        
+        const viewProvinceId = <?php echo $viewProvinceId ? $viewProvinceId : 'null'; ?>;
+        const viewLguId = <?php echo $viewLguId ? $viewLguId : 'null'; ?>;
+        const viewBarangayId = <?php echo $viewBarangayId ? $viewBarangayId : 'null'; ?>;
+        
+        if (viewProvinceId && viewLguId) {
+            // Load provinces first
+            const provData = await fetch(`location_api.php?action=provinces&region_id=${regionId}`).then(r => r.json());
+            if (provData && provData.provinces) {
+                provinceSelect.innerHTML = '<option value="">Select Province</option>';
+                provData.provinces.forEach(p => {
+                    const opt = document.createElement('option');
+                    opt.value = p.id;
+                    opt.textContent = p.name;
+                    if (p.id == viewProvinceId) opt.selected = true;
+                    provinceSelect.appendChild(opt);
+                });
+                
+                // Trigger province change to load LGUs
+                if (provinceSelect.value) {
+                    provinceSelect.dispatchEvent(new Event('change'));
+                    
+                    // Wait a bit for LGUs to load, then select municipality
+                    setTimeout(async () => {
+                        const lguData = await fetch(`location_api.php?action=lgus&province_id=${provinceSelect.value}`).then(r => r.json());
+                        if (lguData && lguData.lgus) {
+                            lguSelect.innerHTML = '<option value="">Select Municipality</option>';
+                            lguData.lgus.forEach(l => {
+                                const opt = document.createElement('option');
+                                opt.value = l.id;
+                                opt.textContent = l.name;
+                                if (l.id == viewLguId) opt.selected = true;
+                                lguSelect.appendChild(opt);
+                            });
+                            
+                            // Trigger LGU change to load barangays
+                            if (lguSelect.value) {
+                                lguSelect.dispatchEvent(new Event('change'));
+                                
+                                // Wait for barangays to load
+                                setTimeout(async () => {
+                                    const brgyData = await fetch(`location_api.php?action=barangays&lgu_id=${lguSelect.value}`).then(r => r.json());
+                                    if (brgyData && brgyData.barangays) {
+                                        barangaySelect.innerHTML = '<option value="">Select Barangay</option>';
+                                        brgyData.barangays.forEach(b => {
+                                            const opt = document.createElement('option');
+                                            opt.value = b.id;
+                                            opt.textContent = b.name;
+                                            if (b.id == viewBarangayId) opt.selected = true;
+                                            barangaySelect.appendChild(opt);
+                                        });
+                                    }
+                                }, 300);
+                            }
+                        }
+                    }, 300);
+                }
+            }
+        }
+    }
+    
+    // When opening modal from "Add New IPO", use create mode
+    if (addBtn) {
+        addBtn.addEventListener('click', () => setCreateMode());
+    }
+    
+    // When opening modal from edit button, prefill
+    if (editBtn) {
+        editBtn.addEventListener('click', async () => {
+            form.reset();
+            await setEditMode();
+        });
+    }
+    
+    // Reset on modal close
+    modal.addEventListener('hidden.bs.modal', function() {
+        setCreateMode();
+    });
+})();
+</script>
+
+<script>
+// Location cascading dropdowns (matching AD form)
+(function() {
+    const regionId = <?php echo $regionId; ?>;
+    const provinceSelect = document.getElementById('ipoProvinceSelect');
+    const lguSelect = document.getElementById('ipoLguSelect');
+    const barangaySelect = document.getElementById('ipoBarangaySelect');
+    
+    if (!provinceSelect || !lguSelect || !barangaySelect) return;
+    
+    async function fetchJson(url) {
+        try {
+            const res = await fetch(url, { credentials: 'same-origin' });
+            if (!res.ok) return null;
+            return await res.json();
+        } catch (e) {
+            console.error('Fetch error:', e);
+            return null;
+        }
+    }
+    
+    function setLguOptions(rows) {
+        lguSelect.innerHTML = '<option value="">Select Municipality</option>';
+        if (Array.isArray(rows) && rows.length > 0) {
+            rows.forEach(r => {
+                const opt = document.createElement('option');
+                opt.value = String(r.id);
+                opt.textContent = r.name;
+                lguSelect.appendChild(opt);
+            });
+        }
+    }
+    
+    function setBarangayOptions(rows) {
+        barangaySelect.innerHTML = '<option value="">Select Barangay</option>';
+        if (Array.isArray(rows) && rows.length > 0) {
+            rows.forEach(b => {
+                const opt = document.createElement('option');
+                opt.value = String(b.id);
+                opt.textContent = b.name;
+                barangaySelect.appendChild(opt);
+            });
+        } else {
+            const opt = document.createElement('option');
+            opt.value = '';
+            opt.textContent = 'No barangay data loaded';
+            barangaySelect.appendChild(opt);
+        }
+    }
+    
+    // Load provinces on page load
+    (async function() {
+        const data = await fetchJson(`location_api.php?action=provinces&region_id=${regionId}`);
+        if (data && data.provinces) {
+            provinceSelect.innerHTML = '<option value="">Select Province</option>';
+            data.provinces.forEach(p => {
+                const opt = document.createElement('option');
+                opt.value = String(p.id);
+                opt.textContent = p.name;
+                provinceSelect.appendChild(opt);
+            });
+        }
+    })();
+    
+    // Province change -> load LGUs
+    provinceSelect.addEventListener('change', async function() {
+        const provId = this.value;
+        lguSelect.innerHTML = '<option value="">Select Municipality</option>';
+        barangaySelect.innerHTML = '<option value="">Select Barangay</option>';
+        
+        if (!provId) return;
+        
+        const data = await fetchJson(`location_api.php?action=lgus&province_id=${encodeURIComponent(provId)}`);
+        setLguOptions((data && data.lgus) || []);
+    });
+    
+    // LGU change -> load barangays
+    lguSelect.addEventListener('change', async function() {
+        const lguId = this.value;
+        barangaySelect.innerHTML = '<option value="">Select Barangay</option>';
+        
+        if (!lguId) return;
+        
+        const data = await fetchJson(`location_api.php?action=barangays&lgu_id=${encodeURIComponent(lguId)}`);
+        setBarangayOptions((data && data.barangays) || []);
+    });
+})();
+
+// Form validation
+(function() {
+    const form = document.getElementById('ipoForm');
+    if (!form) return;
+    
+    form.addEventListener('submit', function(e) {
+        if (!form.checkValidity()) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        form.classList.add('was-validated');
+    });
+})();
+</script>
+
+<?php require_once 'includes/footer.php'; ?>
