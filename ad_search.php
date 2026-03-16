@@ -26,25 +26,21 @@ if ($app === 'for_processing') {
 if ($q !== '') {
     $stmt = $conn->prepare("
         SELECT * FROM ancestral_domains
-        WHERE status='active' {$appWhere} AND (ad_name LIKE CONCAT('%', ?, '%') OR ad_owner LIKE CONCAT('%', ?, '%'))
+        WHERE status='active' {$appWhere} AND (ad_name LIKE ? OR ad_owner LIKE ?)
         ORDER BY created_at DESC
-        LIMIT ?
-    ");
-    $stmt->bind_param("ssi", $q, $q, $limit);
-    $stmt->execute();
-    $domains = $stmt->get_result();
-    $stmt->close();
+        LIMIT " . (int) $limit);
+    $qParam = "%$q%";
+    $stmt->execute([$qParam, $qParam]);
+    $domains = $stmt->fetchAll();
 } else {
-    $stmt = $conn->prepare("SELECT * FROM ancestral_domains WHERE status='active' {$appWhere} ORDER BY created_at DESC LIMIT ?");
-    $stmt->bind_param("i", $limit);
-    $stmt->execute();
-    $domains = $stmt->get_result();
-    $stmt->close();
+    $stmt = $conn->prepare("SELECT * FROM ancestral_domains WHERE status='active' {$appWhere} ORDER BY created_at DESC LIMIT " . (int) $limit);
+    $stmt->execute([]);
+    $domains = $stmt->fetchAll();
 }
 
 ob_start();
-if ($domains && $domains->num_rows > 0) {
-    while ($d = $domains->fetch_assoc()) {
+if ($domains && count($domains) > 0) {
+    foreach ($domains as $d) {
         $qsOpen = http_build_query([
             'q' => $q,
             'limit' => $limit,
@@ -59,8 +55,8 @@ if ($domains && $domains->num_rows > 0) {
                     <?php echo htmlspecialchars(trim(($d['municipality'] ?? '') . ' ' . ($d['province'] ?? '') . ' ' . ($d['region'] ?? ''))); ?>
                 </div>
             </td>
-            <td><?php echo $d['population'] !== null ? number_format((int)$d['population']) : '—'; ?></td>
-            <td><?php echo $d['land_area_ha'] !== null ? number_format((float)$d['land_area_ha'], 2) : '—'; ?></td>
+            <td><?php echo $d['population'] !== null ? number_format((int) $d['population']) : '—'; ?></td>
+            <td><?php echo $d['land_area_ha'] !== null ? number_format((float) $d['land_area_ha'], 2) : '—'; ?></td>
             <td><?php echo date('M d, Y h:i A', strtotime($d['created_at'])); ?></td>
             <td class="text-end">
                 <a class="btn btn-sm btn-outline-primary" href="ad.php?<?php echo $qsOpen; ?>#adList">View</a>

@@ -12,18 +12,15 @@ $messageType = '';
 // Get current user data
 $user_id = $_SESSION['user_id'];
 $stmt = $conn->prepare("SELECT * FROM users WHERE id = ?");
-$stmt->bind_param("i", $user_id);
-$stmt->execute();
-$result = $stmt->get_result();
-$user = $result->fetch_assoc();
-$stmt->close();
+$stmt->execute([$user_id]);
+$user = $stmt->fetch();
 
 // Handle password change
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['change_password'])) {
     $current_password = $_POST['current_password'];
     $new_password = $_POST['new_password'];
     $confirm_password = $_POST['confirm_password'];
-    
+
     if (!password_verify($current_password, $user['password'])) {
         $message = 'Current password is incorrect.';
         $messageType = 'danger';
@@ -36,17 +33,15 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['change_password'])) {
     } else {
         $hashed_password = password_hash($new_password, PASSWORD_DEFAULT);
         $stmt = $conn->prepare("UPDATE users SET password = ? WHERE id = ?");
-        $stmt->bind_param("si", $hashed_password, $user_id);
-        
-        if ($stmt->execute()) {
+
+        if ($stmt->execute([$hashed_password, $user_id])) {
             logActivity($conn, 'update', 'users', $user_id, 'User changed password');
             $message = 'Password changed successfully.';
             $messageType = 'success';
         } else {
-            $message = 'Error changing password: ' . $conn->error;
+            $message = 'Error changing password.';
             $messageType = 'danger';
         }
-        $stmt->close();
     }
 }
 
@@ -54,43 +49,48 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['change_password'])) {
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['update_profile'])) {
     $email = sanitizeInput($_POST['email']);
     $full_name = sanitizeInput($_POST['full_name']);
-    
+
     $stmt = $conn->prepare("UPDATE users SET email = ?, full_name = ? WHERE id = ?");
-    $stmt->bind_param("ssi", $email, $full_name, $user_id);
-    
-    if ($stmt->execute()) {
+
+    if ($stmt->execute([$email, $full_name, $user_id])) {
         $_SESSION['full_name'] = $full_name;
         logActivity($conn, 'update', 'users', $user_id, 'User updated profile');
         $message = 'Profile updated successfully.';
         $messageType = 'success';
-        
+
         // Refresh user data
         $stmt = $conn->prepare("SELECT * FROM users WHERE id = ?");
-        $stmt->bind_param("i", $user_id);
-        $stmt->execute();
-        $result = $stmt->get_result();
-        $user = $result->fetch_assoc();
-        $stmt->close();
+        $stmt->execute([$user_id]);
+        $user = $stmt->fetch();
     } else {
-        $message = 'Error updating profile: ' . $conn->error;
+        $message = 'Error updating profile.';
         $messageType = 'danger';
     }
-    $stmt->close();
 }
 
-$conn->close();
+$conn = null;
 ?>
 
 <div class="container-fluid">
-    <h2 class="mb-4"><i class="bi bi-person-circle"></i> My Profile</h2>
-    
-    <?php if ($message): ?>
-    <div class="alert alert-<?php echo $messageType; ?> alert-dismissible fade show" role="alert">
-        <?php echo $message; ?>
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    <!-- Glass Page Header -->
+    <div class="page-header-block"
+        style="background: var(--glass-bg); backdrop-filter: var(--glass-blur); border: 1px solid var(--glass-border); border-radius: 24px; padding: 30px; margin-bottom: 30px; box-shadow: var(--glass-shadow);">
+        <div>
+            <h2 style="font-size: 28px; font-weight: 800; color: var(--primary-dark); margin-bottom: 5px;">
+                <i class="bi bi-person-circle me-2"></i> My Account Profile
+            </h2>
+            <div style="font-size: 14px; color: var(--text-light); font-weight: 600;">Manage your security and personal
+                details</div>
+        </div>
     </div>
+
+    <?php if ($message): ?>
+        <div class="alert alert-<?php echo $messageType; ?> alert-dismissible fade show" role="alert">
+            <?php echo $message; ?>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
     <?php endif; ?>
-    
+
     <div class="row">
         <div class="col-md-6">
             <div class="card">
@@ -102,28 +102,34 @@ $conn->close();
                         <input type="hidden" name="update_profile" value="1">
                         <div class="mb-3">
                             <label class="form-label">Username</label>
-                            <input type="text" class="form-control" value="<?php echo htmlspecialchars($user['username']); ?>" disabled>
+                            <input type="text" class="form-control"
+                                value="<?php echo htmlspecialchars($user['username']); ?>" disabled>
                             <small class="text-muted">Username cannot be changed</small>
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Full Name *</label>
-                            <input type="text" class="form-control" name="full_name" value="<?php echo htmlspecialchars($user['full_name']); ?>" required>
+                            <input type="text" class="form-control" name="full_name"
+                                value="<?php echo htmlspecialchars($user['full_name']); ?>" required>
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Email *</label>
-                            <input type="email" class="form-control" name="email" value="<?php echo htmlspecialchars($user['email']); ?>" required>
+                            <input type="email" class="form-control" name="email"
+                                value="<?php echo htmlspecialchars($user['email']); ?>" required>
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Role</label>
-                            <input type="text" class="form-control" value="<?php echo ucwords(str_replace('_', ' ', $user['role'])); ?>" disabled>
+                            <input type="text" class="form-control"
+                                value="<?php echo ucwords(str_replace('_', ' ', $user['role'])); ?>" disabled>
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Status</label>
-                            <input type="text" class="form-control" value="<?php echo ucfirst($user['status']); ?>" disabled>
+                            <input type="text" class="form-control" value="<?php echo ucfirst($user['status']); ?>"
+                                disabled>
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Member Since</label>
-                            <input type="text" class="form-control" value="<?php echo date('F d, Y', strtotime($user['created_at'])); ?>" disabled>
+                            <input type="text" class="form-control"
+                                value="<?php echo date('F d, Y', strtotime($user['created_at'])); ?>" disabled>
                         </div>
                         <button type="submit" class="btn btn-primary">
                             <i class="bi bi-save"></i> Update Profile
@@ -132,7 +138,7 @@ $conn->close();
                 </div>
             </div>
         </div>
-        
+
         <div class="col-md-6">
             <div class="card">
                 <div class="card-header">
@@ -165,4 +171,3 @@ $conn->close();
 </div>
 
 <?php require_once 'includes/footer.php'; ?>
-

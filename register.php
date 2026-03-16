@@ -39,24 +39,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $suffix = 1;
         $stmtCheckUsername = $conn->prepare("SELECT id FROM users WHERE username = ? LIMIT 1");
         while (true) {
-            $stmtCheckUsername->bind_param("s", $username);
-            $stmtCheckUsername->execute();
-            $resUser = $stmtCheckUsername->get_result();
-            if ($resUser->num_rows === 0) {
+            $stmtCheckUsername->execute([$username]);
+            if (!$stmtCheckUsername->fetch()) {
                 break;
             }
             $username = $baseUsername . $suffix;
             $suffix++;
         }
-        $stmtCheckUsername->close();
 
         // Check if email already exists
         $stmt = $conn->prepare("SELECT id FROM users WHERE email = ? LIMIT 1");
-        $stmt->bind_param("s", $email);
-        $stmt->execute();
-        $result = $stmt->get_result();
+        $stmt->execute([$email]);
 
-        if ($result->num_rows > 0) {
+        if ($stmt->fetch()) {
             $error = 'Email is already taken.';
         } else {
             $hashed_password = password_hash($password, PASSWORD_DEFAULT);
@@ -65,188 +60,245 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $created_by = null;
 
             $stmtInsert = $conn->prepare("INSERT INTO users (username, email, password, full_name, role, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)");
-            $stmtInsert->bind_param("ssssssi", $username, $email, $hashed_password, $full_name, $role, $status, $created_by);
 
-            if ($stmtInsert->execute()) {
-                $new_user_id = $conn->insert_id;
+            if ($stmtInsert->execute([$username, $email, $hashed_password, $full_name, $role, $status, $created_by])) {
+                $new_user_id = $conn->lastInsertId();
                 logActivity($conn, 'create', 'users', $new_user_id, "Self-registered user: $username");
-                $stmtInsert->close();
-                $stmt->close();
-                $conn->close();
+                $conn = null;
 
                 header('Location: login.php?registered=1');
                 exit();
             } else {
-                $error = 'Error creating account: ' . $conn->error;
+                $error = 'Error creating account.';
             }
-            $stmtInsert->close();
         }
 
-        $stmt->close();
-        $conn->close();
+        $conn = null;
     }
 }
 ?>
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sign Up - <?php echo APP_NAME; ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet">
+    <?php
+    // Load color configuration - using our global TMSD palette values
+    $colors = require __DIR__ . '/config/colors.php';
+    ?>
     <style>
+        :root {
+            --primary-color: #596E31;
+            --primary-dark: #3F4E22;
+        }
+
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
         }
 
+        html {
+            background-color: #F4F7EF;
+            /* Matches start of the body gradient to prevent white flash between page loads */
+        }
+
         body {
-            background-image: url('img/BG.png');
-            background-size: cover;
-            background-position: center;
-            background-repeat: no-repeat;
+            background: linear-gradient(135deg, #F4F7EF 0%, #ECF5D7 50%, #BDDB75 100%);
             background-attachment: fixed;
-            height: 100vh;
-            overflow: hidden;
+            min-height: 100vh;
             display: flex;
-            flex-direction: column;
             align-items: center;
             justify-content: center;
+            padding: 40px 20px;
+            font-family: 'Inter', sans-serif;
             position: relative;
-            padding: 10px;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            font-size: 17px;
-            line-height: 1.6;
         }
 
-        @media (max-width: 575.98px) {
-            body { font-size: 16px; }
-        }
-
+        /* Animated background glow */
         body::before {
             content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            /* Palette-based overlay for better contrast */
-            background: rgba(0, 0, 0, 0.18);
+            position: fixed;
+            top: -20%;
+            left: -10%;
+            width: 60%;
+            height: 60%;
+            background: radial-gradient(circle, rgba(142, 168, 45, 0.15) 0%, transparent 70%);
             z-index: 0;
+            pointer-events: none;
+            animation: pulse 10s infinite alternate;
+        }
+
+        @keyframes pulse {
+            0% {
+                transform: scale(1);
+                opacity: 0.5;
+            }
+
+            100% {
+                transform: scale(1.1);
+                opacity: 0.8;
+            }
         }
 
         .login-wrapper {
             position: relative;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
+            z-index: 10;
             width: 100%;
-            max-width: 450px;
-            z-index: 1;
+            max-width: 420px;
+            animation: fadeIn 0.4s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .login-card {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 255, 255, 0.4);
+            border-radius: 28px;
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.07);
+            padding: 40px;
+            width: 100%;
+            transition: transform 0.4s ease, background 0.4s ease;
+        }
+
+        .login-card:hover {
+            transform: translateY(-3px);
+            background: rgba(255, 255, 255, 0.85);
         }
 
         .logo-container {
             text-align: center;
-            position: absolute;
-            top: -100px;
-            left: 50%;
-            transform: translateX(-50%);
-            z-index: 10;
-            width: 180px;
-            height: 180px;
+            margin-bottom: 24px;
         }
 
         .logo-container img {
-            width: 180px;
-            height: 180px;
-            border-radius: 50%;
-            object-fit: cover;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
-            background: white;
-            border: 4px solid white;
+            width: 90px;
+            height: 90px;
+            object-fit: contain;
+            filter: drop-shadow(0 10px 15px rgba(0, 0, 0, 0.2));
+            animation: floatLogo 3s ease-in-out infinite;
         }
 
-        .login-card {
-            background: rgba(255, 255, 255, 0.95);
-            border-radius: 15px;
-            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
-            padding: 25px;
-            padding-top: 105px;
-            max-width: 450px;
-            width: 100%;
-            position: relative;
-            backdrop-filter: blur(10px);
-            flex-shrink: 0;
+        @keyframes floatLogo {
+            0% {
+                transform: translateY(0px) scale(1);
+                filter: drop-shadow(0 10px 15px rgba(0, 0, 0, 0.2));
+            }
+
+            50% {
+                transform: translateY(-8px) scale(1.02);
+                filter: drop-shadow(0 15px 20px rgba(0, 0, 0, 0.15));
+            }
+
+            100% {
+                transform: translateY(0px) scale(1);
+                filter: drop-shadow(0 10px 15px rgba(0, 0, 0, 0.2));
+            }
         }
 
         .welcome-text {
-            color: <?php echo $colors['primary']; ?>;
-            font-size: 16px;
-            margin-bottom: 5px;
+            color: #6c757d;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
             text-align: center;
+            margin-bottom: 8px;
         }
 
         .signin-title {
-            color: #000;
+            color: var(--primary-dark);
+            font-family: 'Poppins', sans-serif;
             font-weight: 700;
             font-size: 24px;
-            margin-bottom: 16px;
+            margin-bottom: 30px;
             text-align: center;
+            letter-spacing: -0.01em;
         }
 
         .form-label {
             font-weight: 600;
-            color: #333;
+            color: #333333;
             margin-bottom: 8px;
+            font-size: 13px;
+            display: block;
         }
 
         .form-control {
-            padding: 10px 15px;
-            border-radius: 8px;
-            border: 1px solid #ddd;
-            font-size: 16px;
-        }
-
-        .mb-3 {
-            margin-bottom: 15px !important;
+            background: rgba(255, 255, 255, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 14px;
+            padding: 12px 16px;
+            font-size: 13.5px;
+            transition: all 0.3s;
         }
 
         .form-control:focus {
-            border-color: <?php echo $colors['primary']; ?>;
-            box-shadow: 0 0 0 0.2rem rgba(0, 0, 0, 0.08);
+            background: rgba(255, 255, 255, 0.95);
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 3px rgba(89, 110, 49, 0.15);
+            outline: none;
+        }
+
+        .mb-3 {
+            margin-bottom: 20px !important;
         }
 
         .btn-signin {
-            background-color: <?php echo $colors['primary-dark']; ?>;
+            background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%);
             border: none;
-            padding: 12px;
-            border-radius: 8px;
-            font-weight: 600;
+            padding: 14px;
+            border-radius: 14px;
+            font-weight: 700;
             color: white;
             width: 100%;
-            font-size: 17px;
+            font-size: 13px;
             cursor: pointer;
-            transition: background-color 0.3s;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 15px rgba(89, 110, 49, 0.2) !important;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-top: 10px;
         }
 
         .btn-signin:hover {
-            background-color: <?php echo $colors['primary']; ?>;
-            color: white;
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(89, 110, 49, 0.3) !important;
+            filter: brightness(1.1);
         }
 
         .signup-link {
             text-align: center;
-            margin-top: 15px;
+            margin-top: 25px;
             color: #6c757d;
-            font-size: 15px;
+            font-size: 13px;
         }
 
         .signup-link a {
-            color: #007bff;
+            color: var(--primary-color);
             text-decoration: none;
-            font-weight: 500;
+            font-weight: 600;
         }
 
         .signup-link a:hover {
@@ -254,25 +306,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         .alert {
-            margin-bottom: 20px;
-            border-radius: 8px;
+            border-radius: 14px;
+            padding: 12px 16px;
+            font-size: 13px;
+            font-weight: 500;
+            margin-bottom: 24px;
+            border: none;
+        }
+
+        .alert-danger {
+            background: rgba(220, 53, 69, 0.1);
+            color: #dc3545;
+        }
+
+        .alert-success {
+            background: rgba(47, 159, 86, 0.1);
+            color: #2f9f56;
         }
     </style>
 </head>
+
 <body>
     <div class="login-wrapper">
-        <div class="logo-container">
-            <img src="img/NCIP LOGO.png" alt="NCIP Logo">
-        </div>
-
         <div class="login-card">
+            <div class="logo-container">
+                <img src="img/NCIP LOGO.png" alt="NCIP Logo">
+            </div>
+
             <div class="welcome-text">Create your account</div>
             <div class="signin-title">Sign up</div>
 
             <?php if ($error): ?>
-            <div class="alert alert-danger" role="alert">
-                <i class="bi bi-exclamation-triangle"></i> <?php echo $error; ?>
-            </div>
+                <div class="alert alert-danger" role="alert">
+                    <i class="bi bi-exclamation-triangle"></i> <?php echo $error; ?>
+                </div>
             <?php endif; ?>
 
             <form method="POST" action="">
@@ -309,6 +376,5 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 </body>
+
 </html>
-
-

@@ -16,9 +16,10 @@ try {
     echo "<p style='color: green;'>✓ Database and tables created automatically.</p>";
     
     // Check if super admin exists
-    $result = $conn->query("SELECT id FROM users WHERE username = 'superadmin'");
+    $stmt = $conn->prepare("SELECT id FROM users WHERE username = 'superadmin'");
+    $stmt->execute();
     
-    if ($result->num_rows == 0) {
+    if (!$stmt->fetch()) {
         // Create super admin with correct password hash
         $password = 'admin123';
         $hashed_password = password_hash($password, PASSWORD_DEFAULT);
@@ -30,9 +31,7 @@ try {
         $role = 'super_admin';
         $status = 'active';
         
-        $stmt->bind_param("ssssss", $username, $email, $hashed_password, $full_name, $role, $status);
-        
-        if ($stmt->execute()) {
+        if ($stmt->execute([$username, $email, $hashed_password, $full_name, $role, $status])) {
             echo "<p style='color: green;'>✓ Super admin user created successfully!</p>";
             echo "<p><strong>Default Login Credentials:</strong></p>";
             echo "<ul>";
@@ -41,9 +40,8 @@ try {
             echo "</ul>";
             echo "<p style='color: orange;'><strong>⚠ Important:</strong> Please change the default password after first login!</p>";
         } else {
-            echo "<p style='color: red;'>Error creating super admin: " . $conn->error . "</p>";
+            echo "<p style='color: red;'>Error creating super admin.</p>";
         }
-        $stmt->close();
     } else {
         echo "<p style='color: blue;'>Super admin user already exists.</p>";
         echo "<p><strong>Default Login Credentials:</strong></p>";
@@ -72,7 +70,7 @@ try {
     echo "<p><strong>Setup Complete!</strong></p>";
     echo "<p><a href='login.php' style='background: #1e7f44; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;'>Go to Login Page</a></p>";
     
-    $conn->close();
+    $conn = null;
     
 } catch (Exception $e) {
     echo "<p style='color: red;'>Error: " . $e->getMessage() . "</p>";

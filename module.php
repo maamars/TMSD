@@ -31,7 +31,7 @@ require_once 'includes/header.php';
     <h2 class="mb-4"><i class="bi bi-grid"></i> <?php echo htmlspecialchars($pageTitle); ?></h2>
 
     <div class="card">
-        <div class="ad-listbar">
+        <div class="card-header border-bottom">
             Coming soon
         </div>
         <div class="card-body">

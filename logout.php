@@ -4,7 +4,7 @@ require_once 'config/config.php';
 if (isLoggedIn()) {
     $conn = getDBConnection();
     logActivity($conn, 'logout', 'users', $_SESSION['user_id'], 'User logged out');
-    $conn->close();
+    $conn = null;
 }
 
 session_destroy();

@@ -9,9 +9,8 @@ define('APP_NAME', 'Record Keeping System');
 define('APP_VERSION', '1.0.0');
 $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? "https" : "http";
 $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-$req_uri = $_SERVER['REQUEST_URI'] ?? '/';
-// This assumes the script is running from the root of the project or handles subdirs
-$base_url = $protocol . "://" . $host . "/";
+// Fixed base URL to match local XAMPP path structure
+$base_url = $protocol . "://" . $host . "/TMSD-main/TMSD-main/";
 define('BASE_URL', $base_url);
 
 // File upload configuration
@@ -53,9 +52,7 @@ function logActivity($conn, $action, $table_name = null, $record_id = null, $det
     $ip_address = $_SERVER['REMOTE_ADDR'] ?? null;
 
     $stmt = $conn->prepare("INSERT INTO activity_logs (user_id, action, table_name, record_id, details, ip_address) VALUES (?, ?, ?, ?, ?, ?)");
-    $stmt->bind_param("ississ", $user_id, $action, $table_name, $record_id, $details, $ip_address);
-    $stmt->execute();
-    $stmt->close();
+    $stmt->execute([$user_id, $action, $table_name, $record_id, $details, $ip_address]);
 }
 
 function sanitizeInput($data)

@@ -24,8 +24,8 @@ try {
 $fixedRegion = 'Region IX – Zamboanga Peninsula';
 $regionId = 0;
 $regionRes = $conn->query("SELECT id, name FROM ph_regions WHERE code='R09' LIMIT 1");
-if ($regionRes && $regionRes->num_rows > 0) {
-    $r = $regionRes->fetch_assoc();
+$r = $regionRes->fetch();
+if ($r) {
     $regionId = (int) $r['id'];
     $fixedRegion = $r['name'];
 }
@@ -43,11 +43,8 @@ function resolveCoverageRow($conn, int $regionId, string $fixedRegion, int $lguI
     $lguRow = null;
     if ($lguId > 0) {
         $stmt = $conn->prepare("SELECT id, name, lgu_type, province_id FROM ph_lgus WHERE id = ? AND region_id = ? LIMIT 1");
-        $stmt->bind_param("ii", $lguId, $regionId);
-        $stmt->execute();
-        $res = $stmt->get_result();
-        $lguRow = $res->fetch_assoc();
-        $stmt->close();
+        $stmt->execute([$lguId, $regionId]);
+        $lguRow = $stmt->fetch();
     }
 
     if ($lguRow) {
@@ -55,23 +52,18 @@ function resolveCoverageRow($conn, int $regionId, string $fixedRegion, int $lguI
         if ($lguRow['lgu_type'] !== 'independent_city') {
             $provId = (int) $lguRow['province_id'];
             $stmt = $conn->prepare("SELECT name FROM ph_provinces WHERE id = ? AND region_id = ? LIMIT 1");
-            $stmt->bind_param("ii", $provId, $regionId);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            $provRow = $res->fetch_assoc();
-            $stmt->close();
+            $stmt->execute([$provId, $regionId]);
+            $provRow = $stmt->fetch();
             $province = $provRow['name'] ?? '';
             $district = 'N/A';
         } else {
             // Independent city: allow only valid districts, else default to first
             $districts = [];
             $stmt = $conn->prepare("SELECT name FROM ph_lgu_districts WHERE lgu_id = ? ORDER BY sort_order, name");
-            $stmt->bind_param("i", $lguId);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            while ($drow = $res->fetch_assoc())
+            $stmt->execute([$lguId]);
+            while ($drow = $stmt->fetch()) {
                 $districts[] = $drow['name'];
-            $stmt->close();
+            }
             if (!in_array($district, $districts, true))
                 $district = $districts[0] ?? 'N/A';
         }
@@ -81,11 +73,8 @@ function resolveCoverageRow($conn, int $regionId, string $fixedRegion, int $lguI
     $barangay = trim($barangayText);
     if ($barangayId > 0 && $lguId > 0) {
         $stmt = $conn->prepare("SELECT name FROM ph_barangays WHERE id = ? AND lgu_id = ? LIMIT 1");
-        $stmt->bind_param("ii", $barangayId, $lguId);
-        $stmt->execute();
-        $res = $stmt->get_result();
-        $brow = $res->fetch_assoc();
-        $stmt->close();
+        $stmt->execute([$barangayId, $lguId]);
+        $brow = $stmt->fetch();
         if ($brow && isset($brow['name']))
             $barangay = $brow['name'];
     }
@@ -105,9 +94,7 @@ function saveCoverages($conn, int $adId, int $regionId, string $fixedRegion, arr
 {
     // Replace coverages entirely
     $stmt = $conn->prepare("DELETE FROM ancestral_domain_coverages WHERE ad_id = ?");
-    $stmt->bind_param("i", $adId);
-    $stmt->execute();
-    $stmt->close();
+    $stmt->execute([$adId]);
 
     $ins = $conn->prepare("
         INSERT INTO ancestral_domain_coverages
@@ -116,8 +103,7 @@ function saveCoverages($conn, int $adId, int $regionId, string $fixedRegion, arr
     ");
 
     $seq = 1;
-    $ins->bind_param(
-        "iisssssss",
+    $ins->execute([
         $adId,
         $seq,
         $primaryRow['region'],
@@ -127,8 +113,7 @@ function saveCoverages($conn, int $adId, int $regionId, string $fixedRegion, arr
         $primaryRow['barangay'],
         $primaryRow['sitio'],
         $primaryRow['address']
-    );
-    $ins->execute();
+    ]);
 
     $covProvinceSelect = $post['cov_province_select'] ?? [];
     $covLguId = $post['cov_lgu_id'] ?? [];
@@ -166,8 +151,7 @@ function saveCoverages($conn, int $adId, int $regionId, string $fixedRegion, arr
         $seen[$k] = true;
 
         $seq++;
-        $ins->bind_param(
-            "iisssssss",
+        $ins->execute([
             $adId,
             $seq,
             $row['region'],
@@ -177,22 +161,16 @@ function saveCoverages($conn, int $adId, int $regionId, string $fixedRegion, arr
             $row['barangay'],
             $row['sitio'],
             $row['address']
-        );
-        $ins->execute();
+        ]);
     }
-    $ins->close();
 }
 
 $provinces = [];
 $independentCities = [];
 if ($regionId > 0) {
     $stmt = $conn->prepare("SELECT id, name, capital FROM ph_provinces WHERE region_id = ? ORDER BY name");
-    $stmt->bind_param("i", $regionId);
-    $stmt->execute();
-    $res = $stmt->get_result();
-    while ($row = $res->fetch_assoc())
-        $provinces[] = $row;
-    $stmt->close();
+    $stmt->execute([$regionId]);
+    $provinces = $stmt->fetchAll();
 
     // Defensive de-dup: independent cities can be duplicated if DB was seeded before NULL-unique fix.
     $stmt = $conn->prepare("
@@ -202,12 +180,8 @@ if ($regionId > 0) {
         GROUP BY name
         ORDER BY name
     ");
-    $stmt->bind_param("i", $regionId);
-    $stmt->execute();
-    $res = $stmt->get_result();
-    while ($row = $res->fetch_assoc())
-        $independentCities[] = $row;
-    $stmt->close();
+    $stmt->execute([$regionId]);
+    $independentCities = $stmt->fetchAll();
 }
 
 // Create (wizard submit)
@@ -240,11 +214,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canManageAD) {
         // Resolve Province/LGU names from DB (store strings in ancestral_domains table)
         if ($lgu_id > 0) {
             $stmt = $conn->prepare("SELECT id, name, lgu_type, province_id FROM ph_lgus WHERE id = ? AND region_id = ? LIMIT 1");
-            $stmt->bind_param("ii", $lgu_id, $regionId);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            $lguRow = $res->fetch_assoc();
-            $stmt->close();
+            $stmt->execute([$lgu_id, $regionId]);
+            $lguRow = $stmt->fetch();
 
             if ($lguRow) {
                 $municipality = $lguRow['name'];
@@ -252,23 +223,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canManageAD) {
                 if ($lguRow['lgu_type'] !== 'independent_city') {
                     $provId = (int) $lguRow['province_id'];
                     $stmt = $conn->prepare("SELECT name FROM ph_provinces WHERE id = ? AND region_id = ? LIMIT 1");
-                    $stmt->bind_param("ii", $provId, $regionId);
-                    $stmt->execute();
-                    $res = $stmt->get_result();
-                    $provRow = $res->fetch_assoc();
-                    $stmt->close();
+                    $stmt->execute([$provId, $regionId]);
+                    $provRow = $stmt->fetch();
                     $province = $provRow['name'] ?? '';
                     $district = 'N/A';
                 } else {
                     // Independent city: allow district if valid
                     $districts = [];
                     $stmt = $conn->prepare("SELECT name FROM ph_lgu_districts WHERE lgu_id = ? ORDER BY sort_order, name");
-                    $stmt->bind_param("i", $lgu_id);
-                    $stmt->execute();
-                    $res = $stmt->get_result();
-                    while ($drow = $res->fetch_assoc())
+                    $stmt->execute([$lgu_id]);
+                    while ($drow = $stmt->fetch()) {
                         $districts[] = $drow['name'];
-                    $stmt->close();
+                    }
                     if (!in_array($district, $districts, true)) {
                         $district = $districts[0] ?? 'N/A';
                     }
@@ -282,11 +248,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canManageAD) {
         $barangay = $barangay_text;
         if ($barangay_id > 0) {
             $stmt = $conn->prepare("SELECT name FROM ph_barangays WHERE id = ? AND lgu_id = ? LIMIT 1");
-            $stmt->bind_param("ii", $barangay_id, $lgu_id);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            $brow = $res->fetch_assoc();
-            $stmt->close();
+            $stmt->execute([$barangay_id, $lgu_id]);
+            $brow = $stmt->fetch();
             if ($brow && isset($brow['name']))
                 $barangay = $brow['name'];
         }
@@ -313,34 +276,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canManageAD) {
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
             $created_by = $_SESSION['user_id'];
-            // bind_param doesn't accept null decimals nicely; cast to strings and let MySQL coerce
             $land_area_ha_str = ($land_area_ha === null) ? null : (string) $land_area_ha;
             $population_str = ($population === null) ? null : (string) $population;
-            $stmt->bind_param(
-                "ssssssssssssssisssi",
-                $ad_name,
-                $cadt_number,
-                $petition_number,
-                $lra_number,
-                $survey_number,
-                $application_status,
-                $ad_owner,
-                $region,
-                $province,
-                $municipality,
-                $district,
-                $barangay,
-                $sitio,
-                $address,
-                $overlapping,
-                $ncip_instrument,
-                $land_area_ha_str,
-                $population_str,
-                $created_by
-            );
 
-            if ($stmt->execute()) {
-                $new_id = $conn->insert_id;
+            if (
+                $stmt->execute([
+                    $ad_name,
+                    $cadt_number,
+                    $petition_number,
+                    $lra_number,
+                    $survey_number,
+                    $application_status,
+                    $ad_owner,
+                    $region,
+                    $province,
+                    $municipality,
+                    $district,
+                    $barangay,
+                    $sitio,
+                    $address,
+                    $overlapping,
+                    $ncip_instrument,
+                    $land_area_ha_str,
+                    $population_str,
+                    $created_by
+                ])
+            ) {
+                $new_id = $conn->lastInsertId();
                 // Save covered areas: primary location + additional rows
                 $primaryRow = [
                     'region' => $region,
@@ -357,10 +319,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canManageAD) {
                 $message = 'Ancestral Domain created successfully.';
                 $messageType = 'success';
             } else {
-                $message = 'Error creating AD: ' . $conn->error;
+                $message = 'Error creating AD.';
                 $messageType = 'danger';
             }
-            $stmt->close();
         }
     }
     if ($action === 'update_ad') {
@@ -371,11 +332,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canManageAD) {
         } else {
             // Ensure record exists
             $stmt = $conn->prepare("SELECT id, ad_name FROM ancestral_domains WHERE id = ? LIMIT 1");
-            $stmt->bind_param("i", $ad_id);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            $existing = $res->fetch_assoc();
-            $stmt->close();
+            $stmt->execute([$ad_id]);
+            $existing = $stmt->fetch();
 
             if (!$existing) {
                 $message = 'Record not found.';
@@ -407,11 +365,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canManageAD) {
                 // Resolve Province/LGU names from DB (store strings in ancestral_domains table)
                 if ($lgu_id > 0) {
                     $stmt = $conn->prepare("SELECT id, name, lgu_type, province_id FROM ph_lgus WHERE id = ? AND region_id = ? LIMIT 1");
-                    $stmt->bind_param("ii", $lgu_id, $regionId);
-                    $stmt->execute();
-                    $res = $stmt->get_result();
-                    $lguRow = $res->fetch_assoc();
-                    $stmt->close();
+                    $stmt->execute([$lgu_id, $regionId]);
+                    $lguRow = $stmt->fetch();
 
                     if ($lguRow) {
                         $municipality = $lguRow['name'];
@@ -419,23 +374,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canManageAD) {
                         if ($lguRow['lgu_type'] !== 'independent_city') {
                             $provId = (int) $lguRow['province_id'];
                             $stmt = $conn->prepare("SELECT name FROM ph_provinces WHERE id = ? AND region_id = ? LIMIT 1");
-                            $stmt->bind_param("ii", $provId, $regionId);
-                            $stmt->execute();
-                            $res = $stmt->get_result();
-                            $provRow = $res->fetch_assoc();
-                            $stmt->close();
+                            $stmt->execute([$provId, $regionId]);
+                            $provRow = $stmt->fetch();
                             $province = $provRow['name'] ?? '';
                             $district = 'N/A';
                         } else {
                             // Independent city: allow district if valid
                             $districts = [];
                             $stmt = $conn->prepare("SELECT name FROM ph_lgu_districts WHERE lgu_id = ? ORDER BY sort_order, name");
-                            $stmt->bind_param("i", $lgu_id);
-                            $stmt->execute();
-                            $res = $stmt->get_result();
-                            while ($drow = $res->fetch_assoc())
+                            $stmt->execute([$lgu_id]);
+                            while ($drow = $stmt->fetch()) {
                                 $districts[] = $drow['name'];
-                            $stmt->close();
+                            }
                             if (!in_array($district, $districts, true)) {
                                 $district = $districts[0] ?? 'N/A';
                             }
@@ -449,11 +399,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canManageAD) {
                 $barangay = $barangay_text;
                 if ($barangay_id > 0) {
                     $stmt = $conn->prepare("SELECT name FROM ph_barangays WHERE id = ? AND lgu_id = ? LIMIT 1");
-                    $stmt->bind_param("ii", $barangay_id, $lgu_id);
-                    $stmt->execute();
-                    $res = $stmt->get_result();
-                    $brow = $res->fetch_assoc();
-                    $stmt->close();
+                    $stmt->execute([$barangay_id, $lgu_id]);
+                    $brow = $stmt->fetch();
                     if ($brow && isset($brow['name']))
                         $barangay = $brow['name'];
                 }
@@ -498,30 +445,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canManageAD) {
                             population = ?
                         WHERE id = ?
                     ");
-                    $stmt->bind_param(
-                        "ssssssssssssssisssi",
-                        $ad_name,
-                        $cadt_number,
-                        $petition_number,
-                        $lra_number,
-                        $survey_number,
-                        $application_status,
-                        $ad_owner,
-                        $region,
-                        $province,
-                        $municipality,
-                        $district,
-                        $barangay,
-                        $sitio,
-                        $address,
-                        $overlapping,
-                        $ncip_instrument,
-                        $land_area_ha_str,
-                        $population_str,
-                        $ad_id
-                    );
 
-                    if ($stmt->execute()) {
+                    if (
+                        $stmt->execute([
+                            $ad_name,
+                            $cadt_number,
+                            $petition_number,
+                            $lra_number,
+                            $survey_number,
+                            $application_status,
+                            $ad_owner,
+                            $region,
+                            $province,
+                            $municipality,
+                            $district,
+                            $barangay,
+                            $sitio,
+                            $address,
+                            $overlapping,
+                            $ncip_instrument,
+                            $land_area_ha_str,
+                            $population_str,
+                            $ad_id
+                        ])
+                    ) {
                         logActivity($conn, 'update', 'ancestral_domains', $ad_id, "Updated AD: $ad_name");
                         // Save covered areas (primary + additional)
                         $primaryRow = [
@@ -538,10 +485,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canManageAD) {
                         $message = 'Ancestral Domain updated successfully.';
                         $messageType = 'success';
                     } else {
-                        $message = 'Error updating AD: ' . $conn->error;
+                        $message = 'Error updating AD.';
                         $messageType = 'danger';
                     }
-                    $stmt->close();
                 }
             }
         }
@@ -571,15 +517,16 @@ $appCounts = [
 ];
 
 $res = $conn->query("SELECT COUNT(*) AS total, COALESCE(SUM(land_area_ha),0) AS land_area FROM ancestral_domains WHERE status='active'");
-if ($res) {
-    $row = $res->fetch_assoc();
+$row = $res->fetch();
+if ($row) {
     $totalDomains = (int) $row['total'];
     $totalLandArea = (float) $row['land_area'];
 }
 // proxy: count active users as rightsholders (until real dataset exists)
 $res = $conn->query("SELECT COUNT(*) AS total FROM users WHERE role='user' AND status='active'");
-if ($res) {
-    $totalRightsholders = (int) $res->fetch_assoc()['total'];
+$row = $res->fetch();
+if ($row) {
+    $totalRightsholders = (int) $row['total'];
 }
 
 // Application status counts (functional mini-dashboard)
@@ -594,8 +541,8 @@ $res = $conn->query("
     FROM ancestral_domains
     WHERE status='active'
 ");
-if ($res) {
-    $row = $res->fetch_assoc();
+$row = $res->fetch();
+if ($row) {
     $appCounts['no_status'] = (int) ($row['no_status'] ?? 0);
     $appCounts['for_processing'] = (int) ($row['for_processing'] ?? 0);
     $appCounts['on_process'] = (int) ($row['on_process'] ?? 0);
@@ -621,39 +568,28 @@ if ($app === 'for_processing') {
 if ($q !== '') {
     $stmt = $conn->prepare("
         SELECT * FROM ancestral_domains
-        WHERE status='active' {$appWhere} AND (ad_name LIKE CONCAT('%', ?, '%') OR ad_owner LIKE CONCAT('%', ?, '%'))
+        WHERE status='active' {$appWhere} AND (ad_name LIKE ? OR ad_owner LIKE ?)
         ORDER BY created_at DESC
-        LIMIT ?
-    ");
-    $stmt->bind_param("ssi", $q, $q, $limit);
-    $stmt->execute();
-    $domains = $stmt->get_result();
-    $stmt->close();
+        LIMIT " . (int) $limit);
+    $qParam = "%$q%";
+    $stmt->execute([$qParam, $qParam]);
+    $domains = $stmt->fetchAll();
 } else {
-    $stmt = $conn->prepare("SELECT * FROM ancestral_domains WHERE status='active' {$appWhere} ORDER BY created_at DESC LIMIT ?");
-    $stmt->bind_param("i", $limit);
-    $stmt->execute();
-    $domains = $stmt->get_result();
-    $stmt->close();
+    $stmt = $conn->prepare("SELECT * FROM ancestral_domains WHERE status='active' {$appWhere} ORDER BY created_at DESC LIMIT " . (int) $limit);
+    $stmt->execute([]);
+    $domains = $stmt->fetchAll();
 }
 
 // View details (fetch selected AD)
 if ($viewId > 0) {
     $stmt = $conn->prepare("SELECT * FROM ancestral_domains WHERE id = ? LIMIT 1");
-    $stmt->bind_param("i", $viewId);
-    $stmt->execute();
-    $res = $stmt->get_result();
-    $viewDomain = $res->fetch_assoc();
-    $stmt->close();
+    $stmt->execute([$viewId]);
+    $viewDomain = $stmt->fetch();
 
     // Load coverages for display and edit
     $stmt = $conn->prepare("SELECT * FROM ancestral_domain_coverages WHERE ad_id = ? ORDER BY seq ASC");
-    $stmt->bind_param("i", $viewId);
-    $stmt->execute();
-    $res = $stmt->get_result();
-    while ($row = $res->fetch_assoc())
-        $viewCoverages[] = $row;
-    $stmt->close();
+    $stmt->execute([$viewId]);
+    $viewCoverages = $stmt->fetchAll();
 
     // Build edit payload (map stored strings to DB IDs so we can prefill the wizard)
     if ($viewDomain && $regionId > 0) {
@@ -667,38 +603,30 @@ if ($viewId > 0) {
 
         if ($provName !== '') {
             $stmt = $conn->prepare("SELECT id FROM ph_provinces WHERE region_id = ? AND name = ? LIMIT 1");
-            $stmt->bind_param("is", $regionId, $provName);
-            $stmt->execute();
-            $rr = $stmt->get_result();
-            $provinceId = (int) (($rr->fetch_assoc()['id'] ?? 0));
-            $stmt->close();
+            $stmt->execute([$regionId, $provName]);
+            $row = $stmt->fetch();
+            $provinceId = (int) ($row['id'] ?? 0);
 
             if ($provinceId > 0 && $munName !== '') {
                 $stmt = $conn->prepare("SELECT id FROM ph_lgus WHERE region_id = ? AND province_id = ? AND name = ? LIMIT 1");
-                $stmt->bind_param("iis", $regionId, $provinceId, $munName);
-                $stmt->execute();
-                $rr = $stmt->get_result();
-                $lguId = (int) (($rr->fetch_assoc()['id'] ?? 0));
-                $stmt->close();
+                $stmt->execute([$regionId, $provinceId, $munName]);
+                $row = $stmt->fetch();
+                $lguId = (int) ($row['id'] ?? 0);
             }
         } else if ($munName !== '') {
             $stmt = $conn->prepare("SELECT id FROM ph_lgus WHERE region_id = ? AND province_id IS NULL AND lgu_type='independent_city' AND name = ? LIMIT 1");
-            $stmt->bind_param("is", $regionId, $munName);
-            $stmt->execute();
-            $rr = $stmt->get_result();
-            $independentCityId = (int) (($rr->fetch_assoc()['id'] ?? 0));
-            $stmt->close();
+            $stmt->execute([$regionId, $munName]);
+            $row = $stmt->fetch();
+            $independentCityId = (int) ($row['id'] ?? 0);
             $lguId = $independentCityId;
         }
 
         $barangayName = trim((string) ($viewDomain['barangay'] ?? ''));
         if ($lguId > 0 && $barangayName !== '') {
             $stmt = $conn->prepare("SELECT id FROM ph_barangays WHERE lgu_id = ? AND name = ? LIMIT 1");
-            $stmt->bind_param("is", $lguId, $barangayName);
-            $stmt->execute();
-            $rr = $stmt->get_result();
-            $barangayId = (int) (($rr->fetch_assoc()['id'] ?? 0));
-            $stmt->close();
+            $stmt->execute([$lguId, $barangayName]);
+            $row = $stmt->fetch();
+            $barangayId = (int) ($row['id'] ?? 0);
         }
 
         $viewDomainEdit = [
@@ -739,38 +667,30 @@ if ($viewId > 0) {
             $munName2 = trim((string) ($c['municipality'] ?? ''));
             if ($provName2 !== '') {
                 $stmt = $conn->prepare("SELECT id FROM ph_provinces WHERE region_id = ? AND name = ? LIMIT 1");
-                $stmt->bind_param("is", $regionId, $provName2);
-                $stmt->execute();
-                $rr = $stmt->get_result();
-                $provinceId2 = (int) (($rr->fetch_assoc()['id'] ?? 0));
-                $stmt->close();
+                $stmt->execute([$regionId, $provName2]);
+                $row = $stmt->fetch();
+                $provinceId2 = (int) ($row['id'] ?? 0);
 
                 if ($provinceId2 > 0 && $munName2 !== '') {
                     $stmt = $conn->prepare("SELECT id FROM ph_lgus WHERE region_id = ? AND province_id = ? AND name = ? LIMIT 1");
-                    $stmt->bind_param("iis", $regionId, $provinceId2, $munName2);
-                    $stmt->execute();
-                    $rr = $stmt->get_result();
-                    $lguId2 = (int) (($rr->fetch_assoc()['id'] ?? 0));
-                    $stmt->close();
+                    $stmt->execute([$regionId, $provinceId2, $munName2]);
+                    $row = $stmt->fetch();
+                    $lguId2 = (int) ($row['id'] ?? 0);
                 }
             } else if ($munName2 !== '') {
                 $stmt = $conn->prepare("SELECT id FROM ph_lgus WHERE region_id = ? AND province_id IS NULL AND lgu_type='independent_city' AND name = ? LIMIT 1");
-                $stmt->bind_param("is", $regionId, $munName2);
-                $stmt->execute();
-                $rr = $stmt->get_result();
-                $indCityId2 = (int) (($rr->fetch_assoc()['id'] ?? 0));
-                $stmt->close();
+                $stmt->execute([$regionId, $munName2]);
+                $row = $stmt->fetch();
+                $indCityId2 = (int) ($row['id'] ?? 0);
                 $lguId2 = $indCityId2;
             }
 
             $barangayName2 = trim((string) ($c['barangay'] ?? ''));
             if ($lguId2 > 0 && $barangayName2 !== '') {
                 $stmt = $conn->prepare("SELECT id FROM ph_barangays WHERE lgu_id = ? AND name = ? LIMIT 1");
-                $stmt->bind_param("is", $lguId2, $barangayName2);
-                $stmt->execute();
-                $rr = $stmt->get_result();
-                $barangayId2 = (int) (($rr->fetch_assoc()['id'] ?? 0));
-                $stmt->close();
+                $stmt->execute([$lguId2, $barangayName2]);
+                $row = $stmt->fetch();
+                $barangayId2 = (int) ($row['id'] ?? 0);
             }
 
             $extra[] = [
@@ -791,10 +711,23 @@ if ($viewId > 0) {
 ?>
 
 <div class="container-fluid">
-    <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <!-- Glass Page Header -->
+    <div class="page-header-block mb-4"
+        style="background: var(--glass-bg); backdrop-filter: var(--glass-blur); border: 1px solid var(--glass-border); border-radius: 20px; padding: 24px 28px; box-shadow: var(--glass-shadow); display: flex; justify-content: space-between; align-items: center;">
         <div>
-            <h2 class="mb-1">List of Ancestral Domains</h2>
-            <div class="text-muted">Ancestral Domains Dashboard</div>
+            <h2 style="font-size: 20px; font-weight: 700; color: var(--primary-dark); margin-bottom: 4px;">
+                <i class="bi bi-geo-alt me-2"></i> Ancestral Domains
+            </h2>
+            <div style="font-size: 13px; color: var(--text-light); font-weight: 500;">Manage and monitor IP Ancestral
+                Domain records</div>
+        </div>
+        <div class="d-flex gap-2">
+            <?php if ($canManageAD): ?>
+                <button type="button" class="btn btn-primary" id="adAddBtn" data-bs-toggle="modal"
+                    data-bs-target="#adWizardModal">
+                    <i class="bi bi-plus-circle me-2"></i> Add Domain
+                </button>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -805,48 +738,44 @@ if ($viewId > 0) {
         </div>
     <?php endif; ?>
 
-    <!-- Search / limit -->
-    <div class="card mb-3">
+    <!-- Search / Filter Form -->
+    <div class="card">
         <div class="card-body">
-            <form class="row g-2 align-items-end" method="GET">
-                <div class="col-md-5">
-                    <label class="form-label">Search AD name…</label>
-                    <div class="input-group">
-                        <input type="text" class="form-control" id="adSearchInput" name="q"
-                            value="<?php echo htmlspecialchars($q); ?>" placeholder="Search AD name…">
-                        <button class="btn btn-primary" type="submit" aria-label="Search">
-                            <i class="bi bi-search"></i>
-                        </button>
+            <form class="row g-3 align-items-md-end" method="GET">
+                <div class="col-12 col-md-5">
+                    <label class="form-label fw-bold">Search Domains</label>
+                    <div class="input-group flex-nowrap">
+                        <span class="input-group-text bg-transparent border-end-0 text-muted"><i
+                                class="bi bi-search"></i></span>
+                        <input type="text" class="form-control border-start-0 ps-0" id="adSearchInput" name="q"
+                            value="<?php echo htmlspecialchars($q); ?>" placeholder="Search by name or owner...">
                     </div>
                     <?php if ($app !== ''): ?>
                         <input type="hidden" name="app" value="<?php echo htmlspecialchars($app); ?>">
                     <?php endif; ?>
                 </div>
-                <div class="col-md-2">
-                    <label class="form-label">Show</label>
-                    <select class="form-select" name="limit">
+                <div class="col-12 col-md-3">
+                    <label class="form-label fw-bold">Show Records</label>
+                    <select class="form-select" name="limit" onchange="this.form.submit()">
                         <?php foreach ([10, 25, 50, 100] as $n): ?>
                             <option value="<?php echo $n; ?>" <?php echo $limit === $n ? 'selected' : ''; ?>><?php echo $n; ?>
-                            </option>
+                                per page</option>
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-md-5 text-end">
-                    <?php if ($canManageAD): ?>
-                        <button class="btn btn-success" id="adAddBtn" data-bs-toggle="modal" data-bs-target="#adWizardModal"
-                            type="button">
-                            <i class="bi bi-plus-circle"></i> Add New
+                <div class="col-12 col-md-4 mt-3 mt-md-0 d-flex flex-wrap justify-content-md-end gap-2">
+                    <button class="btn btn-primary" type="submit">
+                        Apply Filters
+                    </button>
+                    <div class="btn-group">
+                        <button type="button" class="btn btn-outline-secondary"
+                            onclick="exportTableToExcel('adTable', 'Ancestral_Domains')" title="Export">
+                            <i class="bi bi-download"></i>
                         </button>
-                        <div class="btn-group ms-2">
-                            <button type="button" class="btn btn-outline-primary" onclick="openImportModal('ad')"
-                                title="Import"><i class="bi bi-upload"></i></button>
-                            <button type="button" class="btn btn-outline-success"
-                                onclick="exportTableToExcel('adTable', 'Ancestral_Domains')" title="Export"><i
-                                    class="bi bi-file-earmark-excel"></i></button>
-                            <button type="button" class="btn btn-outline-secondary" onclick="window.print()"
-                                title="Print"><i class="bi bi-printer"></i></button>
-                        </div>
-                    <?php endif; ?>
+                        <button type="button" class="btn btn-outline-secondary" onclick="window.print()" title="Print">
+                            <i class="bi bi-printer"></i>
+                        </button>
+                    </div>
                 </div>
             </form>
         </div>
@@ -855,341 +784,335 @@ if ($viewId > 0) {
     <!-- Mini dashboard cards -->
     <div class="row g-3 mb-4">
         <div class="col-lg-4">
-            <div class="card h-100">
-                <div class="card-body">
-                    <div class="d-flex align-items-center mb-3">
-                        <div class="rounded-circle bg-primary-light p-2 me-3"
-                            style="width: 45px; height: 45px; display: flex; align-items: center; justify-content: center;">
-                            <i class="bi bi-house-door text-white fs-4"></i>
-                        </div>
-                        <h6 class="card-title mb-0 fw-bold">Total Domains</h6>
+            <div class="status-card">
+                <div class="d-flex align-items-center mb-3">
+                    <div class="stat-icon-box bg-primary bg-opacity-10 me-3">
+                        <i class="bi bi-house-door text-primary"></i>
                     </div>
-                    <div class="display-6 fw-bold text-primary mb-2"><?php echo $totalDomains; ?></div>
-                    <div class="d-flex flex-column gap-1">
-                        <small class="text-muted"><i class="bi bi-map me-1"></i> Area:
-                            <strong><?php echo number_format($totalLandArea, 0); ?></strong> ha</small>
-                        <small class="text-muted"><i class="bi bi-people me-1"></i> Rightsholders:
-                            <strong><?php echo number_format($totalRightsholders); ?></strong></small>
-                    </div>
+                    <div class="metric-label">Total Domains</div>
+                </div>
+                <div class="metric-value mb-2"><?php echo $totalDomains; ?></div>
+                <div class="d-flex flex-column gap-1">
+                    <span style="font-size: 12px; color: var(--text-light);"><i class="bi bi-map me-1"></i> Area:
+                        <strong><?php echo number_format($totalLandArea, 0); ?></strong> ha</span>
+                    <span style="font-size: 12px; color: var(--text-light);"><i class="bi bi-people me-1"></i>
+                        Rightsholders: <strong><?php echo number_format($totalRightsholders); ?></strong></span>
                 </div>
             </div>
         </div>
         <div class="col-lg-4">
-            <div class="card h-100">
-                <div class="card-body">
-                    <div class="d-flex align-items-center mb-3">
-                        <div class="rounded-circle bg-accent p-2 me-3"
-                            style="width: 45px; height: 45px; display: flex; align-items: center; justify-content: center; background-color: var(--accent-color);">
-                            <i class="bi bi-file-earmark-text text-white fs-4"></i>
-                        </div>
-                        <h6 class="card-title mb-0 fw-bold">Processing Status</h6>
+            <div class="status-card">
+                <div class="d-flex align-items-center mb-3">
+                    <div class="stat-icon-box bg-info bg-opacity-10 me-3">
+                        <i class="bi bi-file-earmark-text text-info"></i>
                     </div>
-                    <div class="d-flex gap-2 flex-wrap">
-                        <?php
-                        $baseParams = ['q' => $q, 'limit' => $limit];
-                        $cls = fn($k) => ($app === $k) ? 'bg-primary' : 'bg-light text-dark border';
-                        ?>
-                        <a class="badge <?php echo $cls('for_processing'); ?> p-2 px-3 text-decoration-none rounded-pill"
-                            href="ad.php?<?php echo http_build_query(array_merge($baseParams, ['app' => 'for_processing'])); ?>#adList">
-                            For Processing (<?php echo number_format($appCounts['for_processing']); ?>)
-                        </a>
-                        <a class="badge <?php echo $cls('on_process'); ?> p-2 px-3 text-decoration-none rounded-pill"
-                            href="ad.php?<?php echo http_build_query(array_merge($baseParams, ['app' => 'on_process'])); ?>#adList">
-                            On Process (<?php echo number_format($appCounts['on_process']); ?>)
-                        </a>
-                        <a class="badge <?php echo $cls('no_status'); ?> p-2 px-3 text-decoration-none rounded-pill"
-                            href="ad.php?<?php echo http_build_query(array_merge($baseParams, ['app' => 'no_status'])); ?>#adList">
-                            No Status (<?php echo number_format($appCounts['no_status']); ?>)
-                        </a>
-                    </div>
-                    <?php if ($app !== ''): ?>
-                        <div class="mt-3">
-                            <a class="btn btn-sm btn-link text-decoration-none p-0"
-                                href="ad.php?<?php echo http_build_query($baseParams); ?>#adList">
-                                <i class="bi bi-x-circle me-1"></i> Clear Filter
-                            </a>
-                        </div>
-                    <?php endif; ?>
+                    <div class="metric-label">Processing Status</div>
                 </div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <?php
+                    $baseParams = ['q' => $q, 'limit' => $limit];
+                    $btnCls = fn($k) => ($app === $k) ? 'btn-primary' : 'btn-light text-dark border-0 shadow-none';
+                    ?>
+                    <a class="btn btn-sm <?php echo $btnCls('for_processing'); ?> rounded-pill px-3"
+                        style="font-size: 11px;"
+                        href="ad.php?<?php echo http_build_query(array_merge($baseParams, ['app' => 'for_processing'])); ?>#adList">
+                        For Processing (<?php echo number_format($appCounts['for_processing']); ?>)
+                    </a>
+                    <a class="btn btn-sm <?php echo $btnCls('on_process'); ?> rounded-pill px-3"
+                        style="font-size: 11px;"
+                        href="ad.php?<?php echo http_build_query(array_merge($baseParams, ['app' => 'on_process'])); ?>#adList">
+                        On Process (<?php echo number_format($appCounts['on_process']); ?>)
+                    </a>
+                    <a class="btn btn-sm <?php echo $btnCls('no_status'); ?> rounded-pill px-3" style="font-size: 11px;"
+                        href="ad.php?<?php echo http_build_query(array_merge($baseParams, ['app' => 'no_status'])); ?>#adList">
+                        No Status (<?php echo number_format($appCounts['no_status']); ?>)
+                    </a>
+                </div>
+                <?php if ($app !== ''): ?>
+                    <div class="mt-3">
+                        <a class="btn btn-sm btn-link text-decoration-none p-0" style="font-size: 11px;"
+                            href="ad.php?<?php echo http_build_query($baseParams); ?>#adList">
+                            <i class="bi bi-x-circle me-1"></i> Clear Filter
+                        </a>
+                    </div>
+                <?php endif; ?>
             </div>
         </div>
         <div class="col-lg-4">
-            <div class="card h-100">
-                <div class="card-body">
-                    <div class="d-flex align-items-center mb-3">
-                        <div class="rounded-circle bg-success p-2 me-3"
-                            style="width: 45px; height: 45px; display: flex; align-items: center; justify-content: center;">
-                            <i class="bi bi-check-circle-fill text-white fs-4"></i>
-                        </div>
-                        <h6 class="card-title mb-0 fw-bold">Approved Domains</h6>
+            <div class="status-card">
+                <div class="d-flex align-items-center mb-3">
+                    <div class="stat-icon-box bg-success bg-opacity-10 me-3">
+                        <i class="bi bi-shield-check text-success"></i>
                     </div>
-                    <div class="display-6 fw-bold text-success mb-2">
-                        <?php echo number_format($appCounts['approved']); ?>
-                    </div>
-                    <div class="d-flex gap-2 flex-wrap mt-2">
-                        <span class="badge bg-light text-dark border p-2 px-3 rounded-pill">Unregistered:
-                            <?php echo number_format($appCounts['approved_unregistered']); ?></span>
-                        <span class="badge bg-light text-dark border p-2 px-3 rounded-pill">Registered:
-                            <?php echo number_format($appCounts['approved_registered']); ?></span>
-                    </div>
+                    <div class="metric-label">Approved & Registered</div>
+                </div>
+                <div class="metric-value mb-2"><?php echo number_format($appCounts['approved']); ?></div>
+                <div class="d-flex flex-column gap-1">
+                    <span style="font-size: 12px; color: var(--text-light);"><i class="bi bi-check-circle me-1"></i>
+                        Registered:
+                        <strong><?php echo number_format($appCounts['approved_registered']); ?></strong></span>
+                    <span style="font-size: 12px; color: var(--text-light);"><i
+                            class="bi bi-exclamation-circle me-1"></i> Unregistered:
+                        <strong><?php echo number_format($appCounts['approved_unregistered']); ?></strong></span>
                 </div>
             </div>
         </div>
     </div>
 
-    <div class="card-header d-flex justify-content-between align-items-center">
-        <span><i class="bi bi-table me-2"></i>Ancestral Domain Records</span>
-        <small class="fw-normal opacity-75">Population / Land Area</small>
-    </div>
-    <div class="card-body" id="adList">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle" id="adTable">
-                <thead>
-                    <tr>
-                        <th>Ancestral Domain</th>
-                        <th>Population</th>
-                        <th>Land Area (ha)</th>
-                        <th>Date Created</th>
-                        <th class="text-end">Actions</th>
-                    </tr>
-                </thead>
-                <tbody id="adTableBody">
-                    <?php if ($domains && $domains->num_rows > 0): ?>
-                        <?php while ($d = $domains->fetch_assoc()): ?>
-                            <tr>
-                                <td>
-                                    <div class="fw-semibold"><?php echo htmlspecialchars($d['ad_name']); ?></div>
-                                    <div class="text-muted" style="font-size:0.95rem;">
-                                        <?php echo htmlspecialchars(trim(($d['municipality'] ?? '') . ' ' . ($d['province'] ?? '') . ' ' . ($d['region'] ?? ''))); ?>
-                                    </div>
-                                </td>
-                                <td><?php echo $d['population'] !== null ? number_format((int) $d['population']) : '—'; ?>
-                                </td>
-                                <td><?php echo $d['land_area_ha'] !== null ? number_format((float) $d['land_area_ha'], 2) : '—'; ?>
-                                </td>
-                                <td><?php echo date('M d, Y h:i A', strtotime($d['created_at'])); ?></td>
-                                <td class="text-end">
-                                    <?php
-                                    $isOpen = ($viewDomain && (int) $viewDomain['id'] === (int) $d['id']);
-                                    $qsOpen = http_build_query([
-                                        'q' => $q,
-                                        'limit' => $limit,
-                                        'app' => $app,
-                                        'view' => $d['id']
-                                    ]);
-                                    $qsClose = http_build_query([
-                                        'q' => $q,
-                                        'limit' => $limit,
-                                        'app' => $app,
-                                    ]);
-                                    ?>
-                                    <?php if ($isOpen): ?>
-                                        <a class="btn btn-sm btn-outline-primary" href="ad.php?<?php echo $qsClose; ?>#adList">
-                                            View
-                                        </a>
-                                    <?php else: ?>
-                                        <a class="btn btn-sm btn-outline-primary" href="ad.php?<?php echo $qsOpen; ?>#adList">
-                                            View
-                                        </a>
-                                    <?php endif; ?>
-                                </td>
-                            </tr>
-
-                            <?php if ($viewDomain && (int) $viewDomain['id'] === (int) $d['id']): ?>
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h5 class="mb-0 fw-bold"><i class="bi bi-table me-2 text-primary"></i>Ancestral Domain Records</h5>
+            <small class="text-muted fw-bold"><?php echo count($domains); ?> records shown</small>
+        </div>
+        <div class="card-body p-0" id="adList">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle" id="adTable">
+                    <thead>
+                        <tr>
+                            <th>Ancestral Domain</th>
+                            <th>Population</th>
+                            <th>Land Area (ha)</th>
+                            <th>Date Created</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="adTableBody">
+                        <?php if ($domains && count($domains) > 0): ?>
+                            <?php foreach ($domains as $d): ?>
                                 <tr>
-                                    <td colspan="5" class="p-0">
-                                        <div class="ad-detail">
-                                            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
-                                                <div>
-                                                    <div class="fw-bold" style="font-size: 15px;">
-                                                        <?php echo htmlspecialchars($viewDomain['ad_name']); ?>
-                                                    </div>
-                                                    <div class="ad-row-meta mt-1">
-                                                        <span class="meta-item"><i class="bi bi-people"></i>
-                                                            <?php echo $viewDomain['population'] !== null ? number_format((int) $viewDomain['population']) : '—'; ?></span>
-                                                        <span class="meta-item"><i class="bi bi-map"></i>
-                                                            <?php echo $viewDomain['land_area_ha'] !== null ? number_format((float) $viewDomain['land_area_ha'], 2) . ' ha' : '—'; ?></span>
-                                                        <span class="meta-item"><i class="bi bi-calendar3"></i>
-                                                            <?php echo date('M d, Y h:i A', strtotime($viewDomain['created_at'])); ?></span>
-                                                    </div>
-                                                </div>
-                                                <div class="d-flex gap-2">
-                                                    <a class="btn btn-sm btn-outline-secondary"
-                                                        href="ad.php?<?php echo http_build_query(['q' => $q, 'limit' => $limit, 'app' => $app]); ?>#adList">Close</a>
-                                                    <?php if ($canManageAD): ?>
-                                                        <button class="btn btn-sm btn-success" type="button" id="adEditBtn"
-                                                            data-bs-toggle="modal" data-bs-target="#adWizardModal">Edit</button>
-                                                    <?php endif; ?>
-                                                </div>
-                                            </div>
-
-                                            <div class="row g-3">
-                                                <div class="col-lg-8">
-                                                    <h6 class="mb-2">Basic Information</h6>
-                                                    <div class="ad-kv">
-                                                        <div>
-                                                            <div class="k">CADT Number</div>
-                                                            <div class="v">
-                                                                <?php echo $viewDomain['cadt_number'] ? htmlspecialchars($viewDomain['cadt_number']) : 'None'; ?>
-                                                            </div>
-                                                        </div>
-                                                        <div>
-                                                            <div class="k">Petition Number</div>
-                                                            <div class="v">
-                                                                <?php echo $viewDomain['petition_number'] ? htmlspecialchars($viewDomain['petition_number']) : 'None'; ?>
-                                                            </div>
-                                                        </div>
-                                                        <div>
-                                                            <div class="k">LRA Number</div>
-                                                            <div class="v">
-                                                                <?php echo $viewDomain['lra_number'] ? htmlspecialchars($viewDomain['lra_number']) : 'None'; ?>
-                                                            </div>
-                                                        </div>
-                                                        <div>
-                                                            <div class="k">Survey Number</div>
-                                                            <div class="v">
-                                                                <?php echo $viewDomain['survey_number'] ? htmlspecialchars($viewDomain['survey_number']) : 'None'; ?>
-                                                            </div>
-                                                        </div>
-                                                        <div>
-                                                            <div class="k">NCIP Instrument</div>
-                                                            <div class="v">
-                                                                <?php echo $viewDomain['ncip_instrument'] ? htmlspecialchars($viewDomain['ncip_instrument']) : 'NONE'; ?>
-                                                            </div>
-                                                        </div>
-                                                        <div>
-                                                            <div class="k">AD Owner</div>
-                                                            <div class="v">
-                                                                <?php echo $viewDomain['ad_owner'] ? htmlspecialchars($viewDomain['ad_owner']) : '—'; ?>
-                                                            </div>
-                                                        </div>
-                                                        <div>
-                                                            <div class="k">Status</div>
-                                                            <div class="v">
-                                                                <?php echo $viewDomain['application_status'] ? htmlspecialchars($viewDomain['application_status']) : '—'; ?>
-                                                            </div>
-                                                        </div>
-                                                        <div>
-                                                            <div class="k">Overlapping AD</div>
-                                                            <div class="v">
-                                                                <?php echo ((int) $viewDomain['overlapping'] === 1) ? 'With Overlapping AD' : 'Without Overlapping AD'; ?>
-                                                            </div>
-                                                        </div>
-                                                        <div>
-                                                            <div class="k">Internal Status</div>
-                                                            <div class="v"><span
-                                                                    class="ad-chip"><?php echo htmlspecialchars($viewDomain['status']); ?></span>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <div class="col-lg-4">
-                                                    <h6 class="mb-2">Covered Areas</h6>
-                                                    <div class="ad-chip mb-2"><i class="bi bi-geo-alt"></i>
-                                                        <?php echo $viewDomain['region'] ? htmlspecialchars($viewDomain['region']) : '—'; ?>
-                                                    </div>
-                                                    <?php
-                                                    $coverList = $viewCoverages;
-                                                    if (!$coverList || count($coverList) === 0) {
-                                                        $coverList = [
-                                                            [
-                                                                'province' => $viewDomain['province'] ?? '',
-                                                                'municipality' => $viewDomain['municipality'] ?? '',
-                                                                'district' => $viewDomain['district'] ?? '',
-                                                                'barangay' => $viewDomain['barangay'] ?? '',
-                                                            ]
-                                                        ];
-                                                    }
-
-                                                    $uniqueProvinces = [];
-                                                    foreach ($coverList as $c) {
-                                                        $pn = trim((string) ($c['province'] ?? ''));
-                                                        if ($pn === '')
-                                                            $pn = '(Independent City)';
-                                                        $uniqueProvinces[$pn] = true;
-                                                    }
-                                                    $coverTotal = count($coverList);
-                                                    $shown = 0;
-                                                    ?>
-                                                    <div class="text-muted mb-2" style="font-size:0.95rem;">
-                                                        Covered provinces:
-                                                        <strong><?php echo count($uniqueProvinces); ?></strong> • Covered areas:
-                                                        <strong><?php echo $coverTotal; ?></strong>
-                                                    </div>
-                                                    <div class="d-flex gap-2 flex-wrap">
-                                                        <?php foreach ($coverList as $c): ?>
-                                                            <?php
-                                                            $pn = trim((string) ($c['province'] ?? ''));
-                                                            $mn = trim((string) ($c['municipality'] ?? ''));
-                                                            $bn = trim((string) ($c['barangay'] ?? ''));
-                                                            $dn = trim((string) ($c['district'] ?? ''));
-
-                                                            $label = '';
-                                                            if ($pn !== '')
-                                                                $label .= $pn;
-                                                            if ($mn !== '')
-                                                                $label .= ($label !== '' ? ' — ' : '') . $mn;
-                                                            if ($pn === '' && $mn !== '' && $dn !== '' && strtoupper($dn) !== 'N/A')
-                                                                $label .= ' (' . $dn . ')';
-                                                            if ($bn !== '')
-                                                                $label .= ' • ' . $bn;
-                                                            if ($label === '')
-                                                                continue;
-                                                            $shown++;
-                                                            if ($shown > 8)
-                                                                break;
-                                                            ?>
-                                                            <span class="ad-chip"><?php echo htmlspecialchars($label); ?></span>
-                                                        <?php endforeach; ?>
-                                                        <?php if ($coverTotal > 8): ?>
-                                                            <span class="ad-chip">+<?php echo ($coverTotal - 8); ?> more</span>
-                                                        <?php endif; ?>
-                                                    </div>
-                                                    <div class="text-muted" style="font-size: 0.95rem;">
-                                                        Total Hectares:
-                                                        <strong><?php echo $viewDomain['land_area_ha'] !== null ? number_format((float) $viewDomain['land_area_ha'], 2) : '—'; ?></strong>
-                                                        ha
-                                                    </div>
-                                                    <div class="text-muted" style="font-size: 0.95rem;">
-                                                        Total Population:
-                                                        <strong><?php echo $viewDomain['population'] !== null ? number_format((int) $viewDomain['population']) : '—'; ?></strong>
-                                                    </div>
-                                                </div>
-                                            </div>
+                                    <td>
+                                        <div class="fw-semibold"><?php echo htmlspecialchars($d['ad_name']); ?></div>
+                                        <div class="text-muted" style="font-size:0.95rem;">
+                                            <?php echo htmlspecialchars(trim(($d['municipality'] ?? '') . ' ' . ($d['province'] ?? '') . ' ' . ($d['region'] ?? ''))); ?>
                                         </div>
                                     </td>
+                                    <td><?php echo $d['population'] !== null ? number_format((int) $d['population']) : '—'; ?>
+                                    </td>
+                                    <td><?php echo $d['land_area_ha'] !== null ? number_format((float) $d['land_area_ha'], 2) : '—'; ?>
+                                    </td>
+                                    <td><?php echo date('M d, Y h:i A', strtotime($d['created_at'])); ?></td>
+                                    <td class="text-end">
+                                        <?php
+                                        $isOpen = ($viewDomain && (int) $viewDomain['id'] === (int) $d['id']);
+                                        $qsOpen = http_build_query([
+                                            'q' => $q,
+                                            'limit' => $limit,
+                                            'app' => $app,
+                                            'view' => $d['id']
+                                        ]);
+                                        $qsClose = http_build_query([
+                                            'q' => $q,
+                                            'limit' => $limit,
+                                            'app' => $app,
+                                        ]);
+                                        ?>
+                                        <?php if ($isOpen): ?>
+                                            <a class="btn btn-sm btn-outline-primary" href="ad.php?<?php echo $qsClose; ?>#adList">
+                                                View
+                                            </a>
+                                        <?php else: ?>
+                                            <a class="btn btn-sm btn-outline-primary" href="ad.php?<?php echo $qsOpen; ?>#adList">
+                                                View
+                                            </a>
+                                        <?php endif; ?>
+                                    </td>
                                 </tr>
-                            <?php endif; ?>
-                        <?php endwhile; ?>
-                    <?php else: ?>
-                        <tr>
-                            <td colspan="5" class="text-center text-muted">No ancestral domains found.</td>
-                        </tr>
-                    <?php endif; ?>
-                </tbody>
-            </table>
-        </div>
 
-        <?php if (isset($domains) && $domains && $domains->num_rows > 0): ?>
-            <div class="d-flex justify-content-between align-items-center mt-3">
-                <div class="text-muted">
-                    Showing <strong><?php echo min($limit, $domains->num_rows); ?></strong> to
-                    <strong><?php echo $domains->num_rows; ?></strong> of
-                    <strong><?php echo $domains->num_rows; ?></strong> entries
-                </div>
-                <nav>
-                    <ul class="pagination pagination-sm mb-0">
-                        <li class="page-item disabled"><a class="page-link" href="#">&laquo; First</a></li>
-                        <li class="page-item disabled"><a class="page-link" href="#">&lt; Prev</a></li>
-                        <li class="page-item active"><a class="page-link" href="#">1</a></li>
-                        <li class="page-item disabled"><a class="page-link" href="#">Next &gt;</a></li>
-                        <li class="page-item disabled"><a class="page-link" href="#">Last &raquo;</a></li>
-                    </ul>
-                </nav>
+                                <?php if ($viewDomain && (int) $viewDomain['id'] === (int) $d['id']): ?>
+                                    <tr>
+                                        <td colspan="5" class="p-0">
+                                            <div class="ad-detail">
+                                                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                                                    <div>
+                                                        <div class="fw-bold" style="font-size: 15px;">
+                                                            <?php echo htmlspecialchars($viewDomain['ad_name']); ?>
+                                                        </div>
+                                                        <div class="ad-row-meta mt-1">
+                                                            <span class="meta-item"><i class="bi bi-people"></i>
+                                                                <?php echo $viewDomain['population'] !== null ? number_format((int) $viewDomain['population']) : '—'; ?></span>
+                                                            <span class="meta-item"><i class="bi bi-map"></i>
+                                                                <?php echo $viewDomain['land_area_ha'] !== null ? number_format((float) $viewDomain['land_area_ha'], 2) . ' ha' : '—'; ?></span>
+                                                            <span class="meta-item"><i class="bi bi-calendar3"></i>
+                                                                <?php echo date('M d, Y h:i A', strtotime($viewDomain['created_at'])); ?></span>
+                                                        </div>
+                                                    </div>
+                                                    <div class="d-flex gap-2">
+                                                        <a class="btn btn-sm btn-outline-secondary"
+                                                            href="ad.php?<?php echo http_build_query(['q' => $q, 'limit' => $limit, 'app' => $app]); ?>#adList">Close</a>
+                                                        <?php if ($canManageAD): ?>
+                                                            <button class="btn btn-sm btn-success" type="button" id="adEditBtn"
+                                                                data-bs-toggle="modal" data-bs-target="#adWizardModal">Edit</button>
+                                                        <?php endif; ?>
+                                                    </div>
+                                                </div>
+
+                                                <div class="row g-3">
+                                                    <div class="col-lg-8">
+                                                        <h6 class="mb-2">Basic Information</h6>
+                                                        <div class="ad-kv">
+                                                            <div>
+                                                                <div class="k">CADT Number</div>
+                                                                <div class="v">
+                                                                    <?php echo $viewDomain['cadt_number'] ? htmlspecialchars($viewDomain['cadt_number']) : 'None'; ?>
+                                                                </div>
+                                                            </div>
+                                                            <div>
+                                                                <div class="k">Petition Number</div>
+                                                                <div class="v">
+                                                                    <?php echo $viewDomain['petition_number'] ? htmlspecialchars($viewDomain['petition_number']) : 'None'; ?>
+                                                                </div>
+                                                            </div>
+                                                            <div>
+                                                                <div class="k">LRA Number</div>
+                                                                <div class="v">
+                                                                    <?php echo $viewDomain['lra_number'] ? htmlspecialchars($viewDomain['lra_number']) : 'None'; ?>
+                                                                </div>
+                                                            </div>
+                                                            <div>
+                                                                <div class="k">Survey Number</div>
+                                                                <div class="v">
+                                                                    <?php echo $viewDomain['survey_number'] ? htmlspecialchars($viewDomain['survey_number']) : 'None'; ?>
+                                                                </div>
+                                                            </div>
+                                                            <div>
+                                                                <div class="k">NCIP Instrument</div>
+                                                                <div class="v">
+                                                                    <?php echo $viewDomain['ncip_instrument'] ? htmlspecialchars($viewDomain['ncip_instrument']) : 'NONE'; ?>
+                                                                </div>
+                                                            </div>
+                                                            <div>
+                                                                <div class="k">AD Owner</div>
+                                                                <div class="v">
+                                                                    <?php echo $viewDomain['ad_owner'] ? htmlspecialchars($viewDomain['ad_owner']) : '—'; ?>
+                                                                </div>
+                                                            </div>
+                                                            <div>
+                                                                <div class="k">Status</div>
+                                                                <div class="v">
+                                                                    <?php echo $viewDomain['application_status'] ? htmlspecialchars($viewDomain['application_status']) : '—'; ?>
+                                                                </div>
+                                                            </div>
+                                                            <div>
+                                                                <div class="k">Overlapping AD</div>
+                                                                <div class="v">
+                                                                    <?php echo ((int) $viewDomain['overlapping'] === 1) ? 'With Overlapping AD' : 'Without Overlapping AD'; ?>
+                                                                </div>
+                                                            </div>
+                                                            <div>
+                                                                <div class="k">Internal Status</div>
+                                                                <div class="v"><span
+                                                                        class="ad-chip"><?php echo htmlspecialchars($viewDomain['status']); ?></span>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                    <div class="col-lg-4">
+                                                        <h6 class="mb-2">Covered Areas</h6>
+                                                        <div class="ad-chip mb-2"><i class="bi bi-geo-alt"></i>
+                                                            <?php echo $viewDomain['region'] ? htmlspecialchars($viewDomain['region']) : '—'; ?>
+                                                        </div>
+                                                        <?php
+                                                        $coverList = $viewCoverages;
+                                                        if (!$coverList || count($coverList) === 0) {
+                                                            $coverList = [
+                                                                [
+                                                                    'province' => $viewDomain['province'] ?? '',
+                                                                    'municipality' => $viewDomain['municipality'] ?? '',
+                                                                    'district' => $viewDomain['district'] ?? '',
+                                                                    'barangay' => $viewDomain['barangay'] ?? '',
+                                                                ]
+                                                            ];
+                                                        }
+
+                                                        $uniqueProvinces = [];
+                                                        foreach ($coverList as $c) {
+                                                            $pn = trim((string) ($c['province'] ?? ''));
+                                                            if ($pn === '')
+                                                                $pn = '(Independent City)';
+                                                            $uniqueProvinces[$pn] = true;
+                                                        }
+                                                        $coverTotal = count($coverList);
+                                                        $shown = 0;
+                                                        ?>
+                                                        <div class="text-muted mb-2" style="font-size:0.95rem;">
+                                                            Covered provinces:
+                                                            <strong><?php echo count($uniqueProvinces); ?></strong> • Covered areas:
+                                                            <strong><?php echo $coverTotal; ?></strong>
+                                                        </div>
+                                                        <div class="d-flex gap-2 flex-wrap">
+                                                            <?php foreach ($coverList as $c): ?>
+                                                                <?php
+                                                                $pn = trim((string) ($c['province'] ?? ''));
+                                                                $mn = trim((string) ($c['municipality'] ?? ''));
+                                                                $bn = trim((string) ($c['barangay'] ?? ''));
+                                                                $dn = trim((string) ($c['district'] ?? ''));
+
+                                                                $label = '';
+                                                                if ($pn !== '')
+                                                                    $label .= $pn;
+                                                                if ($mn !== '')
+                                                                    $label .= ($label !== '' ? ' — ' : '') . $mn;
+                                                                if ($pn === '' && $mn !== '' && $dn !== '' && strtoupper($dn) !== 'N/A')
+                                                                    $label .= ' (' . $dn . ')';
+                                                                if ($bn !== '')
+                                                                    $label .= ' • ' . $bn;
+                                                                if ($label === '')
+                                                                    continue;
+                                                                $shown++;
+                                                                if ($shown > 8)
+                                                                    break;
+                                                                ?>
+                                                                <span class="ad-chip"><?php echo htmlspecialchars($label); ?></span>
+                                                            <?php endforeach; ?>
+                                                            <?php if ($coverTotal > 8): ?>
+                                                                <span class="ad-chip">+<?php echo ($coverTotal - 8); ?> more</span>
+                                                            <?php endif; ?>
+                                                        </div>
+                                                        <div class="text-muted" style="font-size: 0.95rem;">
+                                                            Total Hectares:
+                                                            <strong><?php echo $viewDomain['land_area_ha'] !== null ? number_format((float) $viewDomain['land_area_ha'], 2) : '—'; ?></strong>
+                                                            ha
+                                                        </div>
+                                                        <div class="text-muted" style="font-size: 0.95rem;">
+                                                            Total Population:
+                                                            <strong><?php echo $viewDomain['population'] !== null ? number_format((int) $viewDomain['population']) : '—'; ?></strong>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                <?php endif; ?>
+                            <?php endforeach; ?>
+                        <?php else: ?>
+                            <tr>
+                                <td colspan="5" class="text-center text-muted">No ancestral domains found.</td>
+                            </tr>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
             </div>
-        <?php endif; ?>
+
+            <?php if (isset($domains) && $domains && count($domains) > 0): ?>
+                <div class="d-flex justify-content-between align-items-center mt-3">
+                    <div class="text-muted">
+                        Showing <strong><?php echo min($limit, count($domains)); ?></strong> to
+                        <strong><?php echo count($domains); ?></strong> of
+                        <strong><?php echo count($domains); ?></strong> entries
+                    </div>
+                    <nav>
+                        <ul class="pagination pagination-sm mb-0">
+                            <li class="page-item disabled"><a class="page-link" href="#">&laquo; First</a></li>
+                            <li class="page-item disabled"><a class="page-link" href="#">&lt; Prev</a></li>
+                            <li class="page-item active"><a class="page-link" href="#">1</a></li>
+                            <li class="page-item disabled"><a class="page-link" href="#">Next &gt;</a></li>
+                            <li class="page-item disabled"><a class="page-link" href="#">Last &raquo;</a></li>
+                        </ul>
+                    </nav>
+                </div>
+            <?php endif; ?>
+        </div>
     </div>
-</div>
 </div>
 
 <script>
@@ -1273,7 +1196,7 @@ if ($viewId > 0) {
 
                         <!-- Step 1 -->
                         <div id="adStep1">
-                            <div class="card mb-3">
+                            <div class="card">
                                 <div class="card-body">
                                     <div class="mb-3">
                                         <label class="form-label fw-semibold">Ancestral Domain Name</label>
@@ -1300,7 +1223,7 @@ if ($viewId > 0) {
                                 </div>
                             </div>
 
-                            <div class="card mb-3">
+                            <div class="card">
                                 <div class="card-body">
                                     <div class="fw-semibold mb-2">Location</div>
                                     <div class="row g-3">
@@ -1365,7 +1288,7 @@ if ($viewId > 0) {
                                 </div>
                             </div>
 
-                            <div class="card mb-3">
+                            <div class="card">
                                 <div class="card-body">
                                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                                         <div class="fw-semibold">Covered Areas (Additional Provinces / Municipalities)</div>
@@ -1465,7 +1388,7 @@ if ($viewId > 0) {
 
                         <!-- Step 2 -->
                         <div id="adStep2" class="d-none">
-                            <div class="card mb-3">
+                            <div class="card">
                                 <div class="card-body">
                                     <div class="fw-semibold mb-2">Additional Information</div>
                                     <div class="row g-3">

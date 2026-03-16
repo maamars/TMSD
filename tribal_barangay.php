@@ -13,7 +13,8 @@ $messageType = '';
 
 // Tabs (Simplified for now, focusing on active records)
 $statusTab = sanitizeInput($_GET['status'] ?? 'active');
-if (!in_array($statusTab, ['active', 'archived', 'summary'])) $statusTab = 'active';
+if (!in_array($statusTab, ['active', 'archived', 'summary']))
+    $statusTab = 'active';
 
 // Filters
 $q = sanitizeInput($_GET['q'] ?? '');
@@ -44,13 +45,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canManage) {
         // If barangay_id is provided, try to get the name for redundancy/compatibility
         if ($barangay_id > 0) {
             $bStmt = $conn->prepare("SELECT name FROM ph_barangays WHERE id = ?");
-            $bStmt->bind_param("i", $barangay_id);
-            $bStmt->execute();
-            $bRes = $bStmt->get_result();
-            if ($bRow = $bRes->fetch_assoc()) {
+            $bStmt->execute([$barangay_id]);
+            $bRow = $bStmt->fetch();
+            if ($bRow) {
                 $barangay_name = $bRow['name'];
             }
-            $bStmt->close();
         }
 
         if ($ad_id <= 0) {
@@ -59,18 +58,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canManage) {
         } else {
             $stmt = $conn->prepare("INSERT INTO tribal_barangay_records (ad_id, barangay_id, barangay_name, resolution_number, date_recognized, characterization, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
             $created_by = $_SESSION['user_id'];
-            $stmt->bind_param("iisssssi", $ad_id, $barangay_id, $barangay_name, $resolution_number, $date_recognized, $characterization, $status, $created_by);
 
-            if ($stmt->execute()) {
-                $newId = $conn->insert_id;
+            if ($stmt->execute([$ad_id, $barangay_id, $barangay_name, $resolution_number, $date_recognized, $characterization, $status, $created_by])) {
+                $newId = $conn->lastInsertId();
                 logActivity($conn, 'create', 'tribal_barangay_records', $newId, "Created Tribal Barangay record for AD ID: $ad_id");
                 $message = 'Tribal Barangay record created successfully.';
                 $messageType = 'success';
             } else {
-                $message = 'Error creating record: ' . $conn->error;
+                $message = 'Error creating record.';
                 $messageType = 'danger';
             }
-            $stmt->close();
         }
     }
 }
@@ -78,28 +75,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canManage) {
 // AD dropdown options
 $adOptions = [];
 $res = $conn->query("SELECT id, ad_name FROM ancestral_domains WHERE status='active' ORDER BY ad_name");
-if ($res) {
-    while ($r = $res->fetch_assoc()) $adOptions[] = $r;
-}
+$adOptions = $res->fetchAll();
 
 // Region IX geographic data
 $regionCode = 'R09';
 $regionId = 0;
 $fixedRegion = 'Region IX – Zamboanga Peninsula';
 $res = $conn->query("SELECT id, name FROM ph_regions WHERE code='$regionCode' LIMIT 1");
-if ($res && $row = $res->fetch_assoc()) {
-    $regionId = (int)$row['id'];
+$row = $res->fetch();
+if ($row) {
+    $regionId = (int) $row['id'];
     $fixedRegion = $row['name'];
 }
 
-$provinces = [];
-$independentCities = [];
 if ($regionId > 0) {
-    $res = $conn->query("SELECT id, name FROM ph_provinces WHERE region_id = $regionId ORDER BY name");
-    while ($row = $res && $row = $res->fetch_assoc()) $provinces[] = $row;
-    
-    $res = $conn->query("SELECT id, name FROM ph_lgus WHERE region_id = $regionId AND province_id IS NULL AND lgu_type='independent_city' ORDER BY name");
-    while ($row = $res && $row = $res->fetch_assoc()) $independentCities[] = $row;
+    $provinces = $conn->query("SELECT id, name FROM ph_provinces WHERE region_id = $regionId ORDER BY name")->fetchAll();
+    $independentCities = $conn->query("SELECT id, name FROM ph_lgus WHERE region_id = $regionId AND province_id IS NULL AND lgu_type='independent_city' ORDER BY name")->fetchAll();
 }
 
 // List query
@@ -113,42 +104,38 @@ if ($statusTab === 'summary') {
         WHERE d.status = 'active'
         GROUP BY d.id
         ORDER BY d.ad_name ASC
-        LIMIT ?
+        LIMIT " . (int) $limit . "
     ";
     $stmt = $conn->prepare($sql);
-    $stmt->bind_param("i", $limit);
+    $stmt->execute([]);
+    $tblList = $stmt->fetchAll();
 } else {
     $where = "t.status = ?";
     $params = [$statusTab];
-    $types = "s";
-    
+
     if ($q !== '') {
         $where .= " AND (d.ad_name LIKE ? OR t.barangay_name LIKE ? OR t.resolution_number LIKE ?)";
         $searchTerm = "%$q%";
         $params[] = $searchTerm;
         $params[] = $searchTerm;
         $params[] = $searchTerm;
-        $types .= "sss";
     }
-    
+
     $sql = "
         SELECT t.*, d.ad_name
         FROM tribal_barangay_records t
         JOIN ancestral_domains d ON d.id = t.ad_id
         WHERE $where
         ORDER BY t.created_at DESC
-        LIMIT ?
+        LIMIT " . (int) $limit . "
     ";
-    $params[] = $limit;
-    $types .= "i";
-    
+
     $stmt = $conn->prepare($sql);
-    $stmt->bind_param($types, ...$params);
+    $stmt->execute($params);
+    $tblList = $stmt->fetchAll();
 }
 
-$stmt->execute();
-$tblList = $stmt->get_result();
-$stmt->close();
+/* execute/fetch already happened in blocks above */
 
 // View Details
 if ($viewId > 0) {
@@ -164,21 +151,20 @@ if ($viewId > 0) {
         WHERE t.id = ?
         LIMIT 1
     ");
-    $stmt->bind_param("i", $viewId);
-    $stmt->execute();
-    $viewRow = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
+    $stmt->execute([$viewId]);
+    $viewRow = $stmt->fetch();
 }
 
-$conn->close();
+$conn = null;
 ?>
 
 <div class="container-fluid">
-    
+
     <!-- Custom Tabs -->
     <div class="nav-tabs-custom">
         <a href="?status=active" class="nav-link <?php echo $statusTab === 'active' ? 'active' : ''; ?>">ACTIVE</a>
-        <a href="?status=archived" class="nav-link <?php echo $statusTab === 'archived' ? 'active' : ''; ?>">ARCHIVED</a>
+        <a href="?status=archived"
+            class="nav-link <?php echo $statusTab === 'archived' ? 'active' : ''; ?>">ARCHIVED</a>
         <a href="?status=summary" class="nav-link <?php echo $statusTab === 'summary' ? 'active' : ''; ?>">SUMMARY</a>
     </div>
 
@@ -201,34 +187,37 @@ $conn->close();
 
     <!-- Filters -->
     <?php if ($statusTab !== 'summary'): ?>
-    <div class="card mb-3">
-        <div class="card-body">
-            <form class="row g-2 align-items-end" method="GET">
-                <input type="hidden" name="status" value="<?php echo htmlspecialchars($statusTab); ?>">
-                <div class="col-md-6">
-                    <label class="form-label fw-semibold">Search records</label>
-                    <div class="input-group">
-                        <input class="form-control" name="q" value="<?php echo htmlspecialchars($q); ?>" placeholder="Search by AD Name, Barangay, or Resolution #...">
-                        <button class="btn btn-primary" type="submit"><i class="bi bi-search"></i> Search</button>
-                        <a class="btn btn-outline-secondary" href="tribal_barangay.php?status=<?php echo $statusTab; ?>">Clear</a>
+        <div class="card">
+            <div class="card-body">
+                <form class="row g-3 align-items-md-end" method="GET">
+                    <input type="hidden" name="status" value="<?php echo htmlspecialchars($statusTab); ?>">
+                    <div class="col-12 col-md-6">
+                        <label class="form-label fw-semibold">Search records</label>
+                        <div class="input-group flex-nowrap">
+                            <input class="form-control" name="q" value="<?php echo htmlspecialchars($q); ?>"
+                                placeholder="Search by AD Name, Barangay, or Resolution #...">
+                            <button class="btn btn-primary" type="submit"><i class="bi bi-search"></i> Search</button>
+                            <a class="btn btn-outline-secondary"
+                                href="tribal_barangay.php?status=<?php echo $statusTab; ?>">Clear</a>
+                        </div>
                     </div>
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label fw-semibold">Show</label>
-                    <select class="form-select" name="limit" onchange="this.form.submit()">
-                        <?php foreach ([10,25,50,100] as $n): ?>
-                            <option value="<?php echo $n; ?>" <?php echo $limit == $n ? 'selected' : ''; ?>><?php echo $n; ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-            </form>
+                    <div class="col-12 col-md-2">
+                        <label class="form-label fw-semibold">Show</label>
+                        <select class="form-select" name="limit" onchange="this.form.submit()">
+                            <?php foreach ([10, 25, 50, 100] as $n): ?>
+                                <option value="<?php echo $n; ?>" <?php echo $limit == $n ? 'selected' : ''; ?>><?php echo $n; ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                </form>
+            </div>
         </div>
-    </div>
     <?php endif; ?>
 
     <!-- List Table -->
     <div class="card" id="tbTableContainer">
-        <div class="ad-listbar">
+        <div class="card-header border-bottom">
             <?php if ($statusTab === 'summary'): ?>
                 Ancestral Domain / Tribal Barangay Summary
             <?php else: ?>
@@ -257,32 +246,38 @@ $conn->close();
                         <?php endif; ?>
                     </thead>
                     <tbody>
-                        <?php if ($tblList && $tblList->num_rows > 0): ?>
-                            <?php while ($row = $tblList->fetch_assoc()): ?>
+                        <?php if ($tblList && count($tblList) > 0): ?>
+                            <?php foreach ($tblList as $row): ?>
                                 <?php if ($statusTab === 'summary'): ?>
                                     <tr>
                                         <td class="fw-semibold"><?php echo htmlspecialchars($row['ad_name']); ?></td>
                                         <td class="text-center"><?php echo $row['active_count']; ?></td>
                                         <td class="text-center"><?php echo $row['archived_count']; ?></td>
-                                        <td class="text-end fw-bold"><?php echo ($row['active_count'] + $row['archived_count']); ?></td>
+                                        <td class="text-end fw-bold"><?php echo ($row['active_count'] + $row['archived_count']); ?>
+                                        </td>
                                     </tr>
                                 <?php else: ?>
                                     <?php
-                                        $isOpen = ($viewRow && (int)$viewRow['id'] === (int)$row['id']);
-                                        $baseParams = ['status' => $statusTab, 'q' => $q, 'limit' => $limit];
-                                        $qsOpen = http_build_query(array_merge($baseParams, ['view' => $row['id']]));
-                                        $qsClose = http_build_query($baseParams);
+                                    $isOpen = ($viewRow && (int) $viewRow['id'] === (int) $row['id']);
+                                    $baseParams = ['status' => $statusTab, 'q' => $q, 'limit' => $limit];
+                                    $qsOpen = http_build_query(array_merge($baseParams, ['view' => $row['id']]));
+                                    $qsClose = http_build_query($baseParams);
                                     ?>
                                     <tr>
-                                        <td><div class="fw-semibold"><?php echo htmlspecialchars($row['ad_name']); ?></div></td>
+                                        <td>
+                                            <div class="fw-semibold"><?php echo htmlspecialchars($row['ad_name']); ?></div>
+                                        </td>
                                         <td><?php echo htmlspecialchars($row['barangay_name'] ?: '—'); ?></td>
                                         <td><?php echo htmlspecialchars($row['resolution_number'] ?: '—'); ?></td>
-                                        <td><?php echo $row['date_recognized'] ? date('M d, Y', strtotime($row['date_recognized'])) : '—'; ?></td>
+                                        <td><?php echo $row['date_recognized'] ? date('M d, Y', strtotime($row['date_recognized'])) : '—'; ?>
+                                        </td>
                                         <td class="text-end">
                                             <?php if ($isOpen): ?>
-                                                <a class="btn btn-sm btn-outline-primary" href="tribal_barangay.php?<?php echo $qsClose; ?>#tbTableContainer">View</a>
+                                                <a class="btn btn-sm btn-outline-primary"
+                                                    href="tribal_barangay.php?<?php echo $qsClose; ?>#tbTableContainer">View</a>
                                             <?php else: ?>
-                                                <a class="btn btn-sm btn-outline-primary" href="tribal_barangay.php?<?php echo $qsOpen; ?>#tbTableContainer">View</a>
+                                                <a class="btn btn-sm btn-outline-primary"
+                                                    href="tribal_barangay.php?<?php echo $qsOpen; ?>#tbTableContainer">View</a>
                                             <?php endif; ?>
                                         </td>
                                     </tr>
@@ -292,7 +287,8 @@ $conn->close();
                                                 <div class="ad-detail">
                                                     <div class="d-flex justify-content-between align-items-start mb-3">
                                                         <h6 class="mb-0 fw-bold">Tribal Barangay Detailed Information</h6>
-                                                        <a class="btn btn-sm btn-outline-secondary" href="tribal_barangay.php?<?php echo $qsClose; ?>#tbTableContainer">Close</a>
+                                                        <a class="btn btn-sm btn-outline-secondary"
+                                                            href="tribal_barangay.php?<?php echo $qsClose; ?>#tbTableContainer">Close</a>
                                                     </div>
                                                     <div class="ad-kv">
                                                         <div>
@@ -301,31 +297,44 @@ $conn->close();
                                                         </div>
                                                         <div>
                                                             <div class="k">Province</div>
-                                                            <div class="v"><?php echo htmlspecialchars($viewRow['province_name'] ?: '—'); ?></div>
+                                                            <div class="v">
+                                                                <?php echo htmlspecialchars($viewRow['province_name'] ?: '—'); ?>
+                                                            </div>
                                                         </div>
                                                         <div>
                                                             <div class="k">City / Municipality</div>
-                                                            <div class="v"><?php echo htmlspecialchars($viewRow['lgu_name'] ?: '—'); ?></div>
+                                                            <div class="v"><?php echo htmlspecialchars($viewRow['lgu_name'] ?: '—'); ?>
+                                                            </div>
                                                         </div>
                                                         <div>
                                                             <div class="k">Barangay Name</div>
-                                                            <div class="v"><?php echo htmlspecialchars($viewRow['barangay_name'] ?: '—'); ?></div>
+                                                            <div class="v">
+                                                                <?php echo htmlspecialchars($viewRow['barangay_name'] ?: '—'); ?>
+                                                            </div>
                                                         </div>
                                                         <div>
                                                             <div class="k">Resolution Number</div>
-                                                            <div class="v"><?php echo htmlspecialchars($viewRow['resolution_number'] ?: '—'); ?></div>
+                                                            <div class="v">
+                                                                <?php echo htmlspecialchars($viewRow['resolution_number'] ?: '—'); ?>
+                                                            </div>
                                                         </div>
                                                         <div>
                                                             <div class="k">Date Recognized</div>
-                                                            <div class="v"><?php echo $viewRow['date_recognized'] ? date('M d, Y', strtotime($viewRow['date_recognized'])) : '—'; ?></div>
+                                                            <div class="v">
+                                                                <?php echo $viewRow['date_recognized'] ? date('M d, Y', strtotime($viewRow['date_recognized'])) : '—'; ?>
+                                                            </div>
                                                         </div>
                                                         <div>
                                                             <div class="k">Status</div>
-                                                            <div class="v"><span class="ad-chip text-uppercase"><?php echo htmlspecialchars($viewRow['status']); ?></span></div>
+                                                            <div class="v"><span
+                                                                    class="ad-chip text-uppercase"><?php echo htmlspecialchars($viewRow['status']); ?></span>
+                                                            </div>
                                                         </div>
                                                         <div class="w-100 mt-2">
                                                             <div class="k">Characterization</div>
-                                                            <div class="v"><?php echo nl2br(htmlspecialchars($viewRow['characterization'] ?: '—')); ?></div>
+                                                            <div class="v">
+                                                                <?php echo nl2br(htmlspecialchars($viewRow['characterization'] ?: '—')); ?>
+                                                            </div>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -333,7 +342,7 @@ $conn->close();
                                         </tr>
                                     <?php endif; ?>
                                 <?php endif; ?>
-                            <?php endwhile; ?>
+                            <?php endforeach; ?>
                         <?php else: ?>
                             <tr>
                                 <td colspan="5" class="text-center text-muted py-4">No records found.</td>
@@ -348,90 +357,95 @@ $conn->close();
 
 <!-- Add Modal -->
 <?php if ($canManage): ?>
-<div class="modal fade" id="tbModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title">Add New Tribal Barangay Record</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <form method="POST">
-                <input type="hidden" name="action" value="create_tb">
-                <div class="modal-body">
-                    <div class="row g-3">
-                        <div class="col-md-12">
-                            <label class="form-label fw-bold">Ancestral Domain <span class="text-danger">*</span></label>
-                            <select class="form-select" name="ad_id" required>
-                                <option value="">Select AD Name</option>
-                                <?php foreach ($adOptions as $ad): ?>
-                                    <option value="<?php echo $ad['id']; ?>"><?php echo htmlspecialchars($ad['ad_name']); ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                        
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold">Province <span class="text-danger">*</span></label>
-                            <select class="form-select" id="tbProvince" required>
-                                <option value="">Select Province</option>
-                                <?php foreach ($provinces as $p): ?>
-                                    <option value="<?php echo (int)$p['id']; ?>">
-                                        <?php echo htmlspecialchars($p['name']); ?>
-                                    </option>
-                                <?php endforeach; ?>
-                                <?php if (!empty($independentCities)): ?>
-                                    <optgroup label="Independent City (HUC)">
-                                        <?php foreach ($independentCities as $c): ?>
-                                            <option value="<?php echo 'huc:' . (int)$c['id']; ?>">
-                                                <?php echo htmlspecialchars($c['name']); ?>
-                                            </option>
-                                        <?php endforeach; ?>
-                                    </optgroup>
-                                <?php endif; ?>
-                            </select>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold">City / Municipality <span class="text-danger">*</span></label>
-                            <select class="form-select" id="tbLgu" required disabled>
-                                <option value="">Select City / Municipality</option>
-                            </select>
-                        </div>
-                        <div class="col-md-12">
-                            <label class="form-label fw-bold">Barangay <span class="text-danger">*</span></label>
-                            <select class="form-select" id="tbBarangay" name="barangay_id" required disabled>
-                                <option value="">Select Barangay</option>
-                            </select>
-                            <input type="hidden" id="tbBarangayText" name="barangay_text" value="">
-                        </div>
+    <div class="modal fade" id="tbModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Add New Tribal Barangay Record</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form method="POST">
+                    <input type="hidden" name="action" value="create_tb">
+                    <div class="modal-body">
+                        <div class="row g-3">
+                            <div class="col-md-12">
+                                <label class="form-label fw-bold">Ancestral Domain <span
+                                        class="text-danger">*</span></label>
+                                <select class="form-select" name="ad_id" required>
+                                    <option value="">Select AD Name</option>
+                                    <?php foreach ($adOptions as $ad): ?>
+                                        <option value="<?php echo $ad['id']; ?>"><?php echo htmlspecialchars($ad['ad_name']); ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
 
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold">Resolution Number</label>
-                            <input type="text" class="form-control" name="resolution_number" placeholder="Enter Resolution Number">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold">Date Recognized</label>
-                            <input type="date" class="form-control" name="date_recognized">
-                        </div>
-                        <div class="col-md-12">
-                            <label class="form-label fw-bold">Characterization</label>
-                            <textarea class="form-control" name="characterization" rows="4" placeholder="Enter characterization details..."></textarea>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold">Status <span class="text-danger">*</span></label>
-                            <select class="form-select" name="status" required>
-                                <option value="active" selected>Active</option>
-                                <option value="archived">Archived</option>
-                            </select>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold">Province <span class="text-danger">*</span></label>
+                                <select class="form-select" id="tbProvince" required>
+                                    <option value="">Select Province</option>
+                                    <?php foreach ($provinces as $p): ?>
+                                        <option value="<?php echo (int) $p['id']; ?>">
+                                            <?php echo htmlspecialchars($p['name']); ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                    <?php if (!empty($independentCities)): ?>
+                                        <optgroup label="Independent City (HUC)">
+                                            <?php foreach ($independentCities as $c): ?>
+                                                <option value="<?php echo 'huc:' . (int) $c['id']; ?>">
+                                                    <?php echo htmlspecialchars($c['name']); ?>
+                                                </option>
+                                            <?php endforeach; ?>
+                                        </optgroup>
+                                    <?php endif; ?>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold">City / Municipality <span
+                                        class="text-danger">*</span></label>
+                                <select class="form-select" id="tbLgu" required disabled>
+                                    <option value="">Select City / Municipality</option>
+                                </select>
+                            </div>
+                            <div class="col-md-12">
+                                <label class="form-label fw-bold">Barangay <span class="text-danger">*</span></label>
+                                <select class="form-select" id="tbBarangay" name="barangay_id" required disabled>
+                                    <option value="">Select Barangay</option>
+                                </select>
+                                <input type="hidden" id="tbBarangayText" name="barangay_text" value="">
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold">Resolution Number</label>
+                                <input type="text" class="form-control" name="resolution_number"
+                                    placeholder="Enter Resolution Number">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold">Date Recognized</label>
+                                <input type="date" class="form-control" name="date_recognized">
+                            </div>
+                            <div class="col-md-12">
+                                <label class="form-label fw-bold">Characterization</label>
+                                <textarea class="form-control" name="characterization" rows="4"
+                                    placeholder="Enter characterization details..."></textarea>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold">Status <span class="text-danger">*</span></label>
+                                <select class="form-select" name="status" required>
+                                    <option value="active" selected>Active</option>
+                                    <option value="archived">Archived</option>
+                                </select>
+                            </div>
                         </div>
                     </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-success px-4">Submit</button>
-                </div>
-            </form>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-success px-4">Submit</button>
+                    </div>
+                </form>
+            </div>
         </div>
     </div>
-</div>
 <?php endif; ?>
 
 <script>
@@ -485,7 +499,7 @@ $conn->close();
             lguEl.innerHTML = '<option value="">Loading...</option>';
             barangayEl.disabled = true;
             barangayEl.innerHTML = '<option value="">Select Barangay</option>';
-            
+
             const rawVal = provinceEl.value || '';
             if (!rawVal) {
                 lguEl.innerHTML = '<option value="">Select City / Municipality</option>';

@@ -30,13 +30,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     } else {
         $conn = getDBConnection();
         $stmt = $conn->prepare("SELECT id, username, email, password, full_name, role, status FROM users WHERE username = ? OR email = ?");
-        $stmt->bind_param("ss", $username, $username);
-        $stmt->execute();
-        $result = $stmt->get_result();
+        $stmt->execute([$username, $username]);
+        $user = $stmt->fetch();
 
-        if ($result->num_rows == 1) {
-            $user = $result->fetch_assoc();
-
+        if ($user) {
             if ($user['status'] == 'inactive') {
                 $error = 'Your account is inactive. Please contact administrator.';
             } elseif (password_verify($password, $user['password'])) {
@@ -57,8 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             $error = 'Invalid username or password.';
         }
 
-        $stmt->close();
-        $conn->close();
+        $conn = null;
     }
 }
 ?>
@@ -77,162 +73,178 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@400;500;600;700;800&display=swap"
         rel="stylesheet">
     <?php
-    // Load color configuration
+    // Load color configuration - using our global TMSD palette values
     $colors = require __DIR__ . '/config/colors.php';
-    if (!is_array($colors)) {
-        $colors = [
-            'primary' => '#1F7A4C',
-            'primary-dark' => '#1C2B25',
-            'primary-light' => '#2E9E6F',
-        ];
-    }
     ?>
     <style>
+        :root {
+            --primary-color: #596E31;
+            --primary-dark: #3F4E22;
+        }
+
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
         }
 
+        html {
+            background-color: #F4F7EF;
+            /* Matches start of the body gradient to prevent white flash between page loads */
+        }
+
         body {
-            background-color:
-                <?php echo $colors['background']; ?>
-            ;
-            background-image: linear-gradient(135deg,
-                    <?php echo $colors['background']; ?>
-                    0%, #ffffff 40%,
-                    <?php echo $colors['accent']; ?>
-                    100%), url('img/BG.png');
-            background-size: cover;
-            background-position: center;
-            background-repeat: no-repeat;
+            background: linear-gradient(135deg, #F4F7EF 0%, #ECF5D7 50%, #BDDB75 100%);
             background-attachment: fixed;
-            height: 100vh;
-            overflow: hidden;
+            min-height: 100vh;
             display: flex;
-            flex-direction: column;
             align-items: center;
             justify-content: center;
-            position: relative;
-            padding: 10px;
+            padding: 40px 20px;
             font-family: 'Inter', sans-serif;
-            font-size: 14px;
-            line-height: 1.5;
+            position: relative;
         }
 
-        @media (max-width: 575.98px) {
-            body {
-                font-size: 13px;
-            }
-        }
-
+        /* Animated background glow */
         body::before {
             content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: rgba(0, 0, 0, 0.4);
+            position: fixed;
+            top: -20%;
+            left: -10%;
+            width: 60%;
+            height: 60%;
+            background: radial-gradient(circle, rgba(142, 168, 45, 0.15) 0%, transparent 70%);
             z-index: 0;
+            pointer-events: none;
+            animation: pulse 10s infinite alternate;
+        }
+
+        @keyframes pulse {
+            0% {
+                transform: scale(1);
+                opacity: 0.5;
+            }
+
+            100% {
+                transform: scale(1.1);
+                opacity: 0.8;
+            }
         }
 
         .login-wrapper {
             position: relative;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
+            z-index: 10;
             width: 100%;
-            max-width: 350px;
-            /* Reduced from 400px */
+            max-width: 420px;
+            animation: fadeIn 0.4s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .login-card {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 255, 255, 0.4);
+            border-radius: 28px;
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.07);
+            padding: 40px;
+            width: 100%;
+            transition: transform 0.4s ease, background 0.4s ease;
+        }
+
+        .login-card:hover {
+            transform: translateY(-3px);
+            background: rgba(255, 255, 255, 0.85);
         }
 
         .logo-container {
             text-align: center;
-            width: 100%;
-            margin-bottom: 15px;
-            /* Reduced margin */
-            position: relative;
-            z-index: 10;
+            margin-bottom: 24px;
         }
 
         .logo-container img {
             width: 90px;
-            /* Reduced from 120px */
             height: 90px;
-            border-radius: 50%;
-            object-fit: cover;
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+            object-fit: contain;
+            filter: drop-shadow(0 10px 15px rgba(0, 0, 0, 0.2));
+            animation: floatLogo 3s ease-in-out infinite;
         }
 
-        .login-card {
-            background: rgba(255, 255, 255, 0.98);
-            border-radius: 12px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
-            padding: 25px 25px 20px;
-            /* Reduced padding */
-            max-width: 350px;
-            /* Reduced width */
-            width: 100%;
-            position: relative;
-            z-index: 1;
-            backdrop-filter: blur(5px);
-            flex-shrink: 0;
-            display: flex;
-            flex-direction: column;
+        @keyframes floatLogo {
+            0% {
+                transform: translateY(0px) scale(1);
+                filter: drop-shadow(0 10px 15px rgba(0, 0, 0, 0.2));
+            }
+
+            50% {
+                transform: translateY(-8px) scale(1.02);
+                filter: drop-shadow(0 15px 20px rgba(0, 0, 0, 0.15));
+            }
+
+            100% {
+                transform: translateY(0px) scale(1);
+                filter: drop-shadow(0 10px 15px rgba(0, 0, 0, 0.2));
+            }
         }
 
         .welcome-text {
-            color:
-                <?php echo $colors['primary']; ?>
-            ;
-            font-size: 13px;
-            font-weight: 600;
-            margin-bottom: 4px;
-            text-align: center;
+            color: #6c757d;
+            font-size: 11px;
+            font-weight: 700;
             text-transform: uppercase;
-            letter-spacing: 0.5px;
+            letter-spacing: 0.1em;
+            text-align: center;
+            margin-bottom: 8px;
         }
 
         .signin-title {
-            color: #212529;
+            color: var(--primary-dark);
+            font-family: 'Poppins', sans-serif;
             font-weight: 700;
-            font-size: 18px;
-            /* Reduced from 20px */
-            margin-bottom: 15px;
+            font-size: 24px;
+            margin-bottom: 30px;
             text-align: center;
+            letter-spacing: -0.01em;
         }
 
         .form-label {
             font-weight: 600;
-            color: #495057;
-            margin-bottom: 4px;
-            font-size: 12.5px;
+            color: #333333;
+            margin-bottom: 8px;
+            font-size: 13px;
+            display: block;
         }
 
         .form-control {
-            padding: 8px 12px;
-            /* Reduced padding */
-            border-radius: 6px;
-            border: 1px solid #ced4da;
+            background: rgba(255, 255, 255, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 14px;
+            padding: 12px 16px;
             font-size: 13.5px;
-        }
-
-        .mb-3 {
-            margin-bottom: 12px !important;
-            /* Reduced margin */
+            transition: all 0.3s;
         }
 
         .form-control:focus {
-            border-color:
-                <?php echo $colors['primary']; ?>
-            ;
-            box-shadow: 0 0 0 0.2rem rgba(26, 84, 144, 0.15);
+            background: rgba(255, 255, 255, 0.95);
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 3px rgba(89, 110, 49, 0.15);
+            outline: none;
         }
 
         .password-toggle {
             position: absolute;
-            right: 10px;
+            right: 15px;
             top: 50%;
             transform: translateY(-50%);
             background: none;
@@ -240,100 +252,80 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             color: #6c757d;
             cursor: pointer;
             padding: 5px;
-            display: flex;
-            align-items: center;
+            font-size: 18px;
         }
 
         .password-toggle:hover {
-            color:
-                <?php echo $colors['primary']; ?>
-            ;
+            color: var(--primary-color);
         }
 
         .password-wrapper {
             position: relative;
         }
 
+        .mb-3 {
+            margin-bottom: 20px !important;
+        }
+
         .form-options {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 15px;
-            margin-top: 8px;
+            margin-bottom: 30px;
             font-size: 12.5px;
         }
 
         .remember-me {
             display: flex;
             align-items: center;
-            gap: 5px;
-            color: #555;
-        }
-
-        .remember-me input[type="checkbox"] {
-            width: 15px;
-            height: 15px;
+            gap: 8px;
+            color: #6c757d;
             cursor: pointer;
-            border-radius: 4px;
-            border: 1px solid #ced4da;
         }
 
         .forgot-password {
-            color:
-                <?php echo $colors['primary']; ?>
-            ;
+            color: var(--primary-color);
             text-decoration: none;
-            font-weight: 500;
+            transition: opacity 0.2s;
+            font-weight: 600;
         }
 
         .forgot-password:hover {
+            opacity: 0.8;
             text-decoration: underline;
         }
 
         .btn-signin {
-            background-color:
-                <?php echo $colors['primary']; ?>
-            ;
+            background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%);
             border: none;
-            padding: 9px;
-            /* Reduced padding */
-            border-radius: 6px;
-            font-weight: 600;
+            padding: 14px;
+            border-radius: 14px;
+            font-weight: 700;
             color: white;
             width: 100%;
-            font-size: 14px;
+            font-size: 13px;
             cursor: pointer;
-            transition: all 0.2s;
-            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 15px rgba(89, 110, 49, 0.2) !important;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
         }
 
         .btn-signin:hover {
-            background-color:
-                <?php echo $colors['primary-dark']; ?>
-            ;
-            transform: translateY(-1px);
-            box-shadow: 0 5px 10px rgba(0, 0, 0, 0.15);
-        }
-
-        .btn-signin:active {
-            transform: translateY(0);
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(89, 110, 49, 0.3) !important;
+            filter: brightness(1.1);
         }
 
         .signup-link {
             text-align: center;
-            margin-top: 15px;
+            margin-top: 25px;
             color: #6c757d;
-            font-size: 12.5px;
-        }
-
-        .login-card .text-center {
-            margin-top: 12px;
+            font-size: 13px;
         }
 
         .signup-link a {
-            color:
-                <?php echo $colors['primary']; ?>
-            ;
+            color: var(--primary-color);
             text-decoration: none;
             font-weight: 600;
         }
@@ -343,10 +335,22 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         }
 
         .alert {
-            margin-bottom: 15px;
-            border-radius: 6px;
-            padding: 8px 12px;
+            border-radius: 14px;
+            padding: 12px 16px;
             font-size: 13px;
+            font-weight: 500;
+            margin-bottom: 24px;
+            border: none;
+        }
+
+        .alert-danger {
+            background: rgba(220, 53, 69, 0.1);
+            color: #dc3545;
+        }
+
+        .alert-success {
+            background: rgba(47, 159, 86, 0.1);
+            color: #2f9f56;
         }
     </style>
 </head>

@@ -11,14 +11,10 @@ $conn = getDBConnection();
 $selectedRegionCode = sanitizeInput($_GET['region'] ?? ''); // e.g. R09
 $selectedAdId = isset($_GET['ad_id']) ? intval($_GET['ad_id']) : 0;
 
-// Regions list (from location module). Fallback to Region IX only.
 $regions = [];
 $regionNameFilter = '';
 $res = $conn->query("SELECT code, name FROM ph_regions ORDER BY name");
-if ($res) {
-    while ($r = $res->fetch_assoc())
-        $regions[] = $r;
-}
+$regions = $res->fetchAll();
 if (count($regions) === 0) {
     $regions[] = ['code' => 'R09', 'name' => 'Region IX – Zamboanga Peninsula'];
 }
@@ -35,28 +31,18 @@ if ($selectedRegionCode !== '') {
 $adList = [];
 if ($regionNameFilter !== '') {
     $stmt = $conn->prepare("SELECT id, ad_name, region FROM ancestral_domains WHERE status='active' AND region = ? ORDER BY ad_name");
-    $stmt->bind_param("s", $regionNameFilter);
-    $stmt->execute();
-    $res = $stmt->get_result();
-    while ($row = $res->fetch_assoc())
-        $adList[] = $row;
-    $stmt->close();
+    $stmt->execute([$regionNameFilter]);
+    $adList = $stmt->fetchAll();
 } else {
     $res = $conn->query("SELECT id, ad_name, region FROM ancestral_domains WHERE status='active' ORDER BY ad_name");
-    if ($res) {
-        while ($row = $res->fetch_assoc())
-            $adList[] = $row;
-    }
+    $adList = $res->fetchAll();
 }
 
 // If AD selected, ensure it exists and (optionally) lock region filter to its region for consistency
 if ($selectedAdId > 0) {
     $stmt = $conn->prepare("SELECT id, region FROM ancestral_domains WHERE id = ? AND status='active' LIMIT 1");
-    $stmt->bind_param("i", $selectedAdId);
-    $stmt->execute();
-    $res = $stmt->get_result();
-    $adRow = $res->fetch_assoc();
-    $stmt->close();
+    $stmt->execute([$selectedAdId]);
+    $adRow = $stmt->fetch();
     if (!$adRow) {
         $selectedAdId = 0;
     } else if ($regionNameFilter === '') {
@@ -77,7 +63,7 @@ $stats = [];
 // Total users (only for super_admin and admin)
 if (in_array($_SESSION['user_role'], ['super_admin', 'admin'])) {
     $result = $conn->query("SELECT COUNT(*) as total FROM users WHERE status = 'active'");
-    $stats['users'] = $result->fetch_assoc()['total'];
+    $stats['users'] = $result->fetch()['total'];
 }
 
 // Counts by category for dashboard tiles
@@ -88,7 +74,7 @@ $result = $conn->query("
     WHERE status != 'deleted'
     GROUP BY COALESCE(NULLIF(TRIM(category), ''), 'Uncategorized')
 ");
-while ($row = $result->fetch_assoc()) {
+while ($row = $result->fetch()) {
     $categoryCounts[$row['category']] = (int) $row['total'];
 }
 
@@ -102,7 +88,7 @@ $stats['records'] = array_sum($categoryCounts);
 
 // User-derived metrics (placeholders for future real AD datasets)
 $result = $conn->query("SELECT COUNT(*) AS total FROM users WHERE role = 'user' AND status = 'active'");
-$stats['ip_groups'] = (int) $result->fetch_assoc()['total']; // proxy metric
+$stats['ip_groups'] = (int) $result->fetch()['total']; // proxy metric
 $stats['ad_rightsholders'] = $stats['ip_groups']; // proxy metric
 
 // AD metrics (from ancestral_domains; filtered by dashboard selects)
@@ -119,11 +105,8 @@ if ($selectedAdId > 0) {
         FROM ancestral_domains
         WHERE status='active' AND id = ?
     ");
-    $stmt->bind_param("i", $selectedAdId);
-    $stmt->execute();
-    $res = $stmt->get_result();
-    $row = $res->fetch_assoc();
-    $stmt->close();
+    $stmt->execute([$selectedAdId]);
+    $row = $stmt->fetch();
     $adTotal = (int) ($row['total'] ?? 0);
     $adLandArea = (float) ($row['land_area'] ?? 0);
     $adPopulation = (int) ($row['population'] ?? 0);
@@ -136,11 +119,8 @@ if ($selectedAdId > 0) {
         FROM ancestral_domains
         WHERE status='active' AND region = ?
     ");
-    $stmt->bind_param("s", $regionNameFilter);
-    $stmt->execute();
-    $res = $stmt->get_result();
-    $row = $res->fetch_assoc();
-    $stmt->close();
+    $stmt->execute([$regionNameFilter]);
+    $row = $stmt->fetch();
     $adTotal = (int) ($row['total'] ?? 0);
     $adLandArea = (float) ($row['land_area'] ?? 0);
     $adPopulation = (int) ($row['population'] ?? 0);
@@ -153,12 +133,10 @@ if ($selectedAdId > 0) {
         FROM ancestral_domains
         WHERE status='active'
     ");
-    if ($res) {
-        $row = $res->fetch_assoc();
-        $adTotal = (int) ($row['total'] ?? 0);
-        $adLandArea = (float) ($row['land_area'] ?? 0);
-        $adPopulation = (int) ($row['population'] ?? 0);
-    }
+    $row = $res->fetch();
+    $adTotal = (int) ($row['total'] ?? 0);
+    $adLandArea = (float) ($row['land_area'] ?? 0);
+    $adPopulation = (int) ($row['population'] ?? 0);
 }
 
 
@@ -198,7 +176,7 @@ $res = $conn->query("
     WHERE status='active'
 ");
 if ($res) {
-    $row = $res->fetch_assoc();
+    $row = $res->fetch();
     $totalPop = (int) ($row['total_pop'] ?? 0);
     // Placeholder: 98% inside, 2% outside
     $chartStats['ad_rightsholders']['inside'] = (int) ($totalPop * 0.98);
@@ -230,7 +208,7 @@ $res = $conn->query("
     WHERE status='active'
 ");
 if ($res) {
-    $row = $res->fetch_assoc();
+    $row = $res->fetch();
     $chartStats['ncip_instrument']['cadt'] = (int) ($row['cadt'] ?? 0);
     $chartStats['ncip_instrument']['cradc'] = (int) ($row['cradc'] ?? 0);
     $chartStats['ncip_instrument']['total'] = (int) ($row['total'] ?? 0);
@@ -259,7 +237,7 @@ $res = $conn->query("
     WHERE status='active'
 ");
 if ($res) {
-    $row = $res->fetch_assoc();
+    $row = $res->fetch();
     $fpicTotal = (int) ($row['total'] ?? 0);
     $fpicInvestment = (float) ($row['total_investment'] ?? 0);
     // Benefits placeholder (can be calculated from actual benefits data later)
@@ -280,7 +258,7 @@ $res = $conn->query("
     GROUP BY project_type
 ");
 if ($res) {
-    while ($row = $res->fetch_assoc()) {
+    while ($row = $res->fetch()) {
         $type = strtolower(trim($row['project_type']));
         $cnt = (int) ($row['cnt'] ?? 0);
         if (strpos($type, 'government') !== false || strpos($type, 'gov') !== false) {
@@ -321,45 +299,64 @@ if ($fpicClassTotal === 0) {
     ];
 }
 
-$conn->close();
+$conn = null;
 ?>
 
 <div class="container-fluid">
-    <!-- NCIP-like Hero Header -->
-    <div class="dash-hero">
-        <div class="row align-items-center">
+    <!-- Glass Hero Header -->
+    <div class="dash-hero"
+        style="border-radius: 24px; margin-bottom: var(--section-spacing); padding: 35px 35px; background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%); position: relative; overflow: hidden; box-shadow: 0 15px 35px rgba(0,0,0,0.08);">
+        <!-- Abstract background elements -->
+        <div
+            style="position: absolute; top: -100px; right: -100px; width: 300px; height: 300px; background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 70%); border-radius: 50%;">
+        </div>
+        <div
+            style="position: absolute; bottom: -50px; left: 10%; width: 200px; height: 200px; background: radial-gradient(circle, rgba(255,255,255,0.05) 0%, transparent 70%); border-radius: 50%;">
+        </div>
+
+        <div class="row align-items-center position-relative" style="z-index: 2;">
             <div class="col-lg-8">
                 <?php
                 $hour = date('H');
                 $greeting = ($hour < 12) ? 'Good Morning' : (($hour < 18) ? 'Good Afternoon' : 'Good Evening');
                 $emoji = ($hour < 12) ? '☀️' : (($hour < 18) ? '🌤️' : '🌙');
                 ?>
-                <div class="welcome"><?php echo $greeting; ?>, <?php echo htmlspecialchars($_SESSION['full_name']); ?>
+                <div class="welcome"
+                    style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.15em; color: rgba(255,255,255,0.7); margin-bottom: 8px;">
+                    <?php echo $greeting; ?>, <?php echo htmlspecialchars($_SESSION['full_name']); ?>
                     <?php echo $emoji; ?>
                 </div>
-                <div class="title">NCIP Integrated Dashboard</div>
-                <div class="subtitle">
-                    Comprehensive overview of Rights to Ancestral Domain and Rights to Self Governance and Empowerment.
-                    Monitoring regional progress and domain statistics in real-time.
-                </div>
+                <h1
+                    style="font-size: 26px; font-weight: 700; color: white; margin-bottom: 8px; letter-spacing: -0.01em;">
+                    NCIP Integrated Dashboard
+                </h1>
+                <p
+                    style="font-size: 13px; color: rgba(255,255,255,0.85); max-width: 580px; line-height: 1.5; margin: 0;">
+                    Comprehensive overview of Rights to Ancestral Domain and Self Governance. Monitoring regional
+                    progress and domain statistics in real-time.
+                </p>
             </div>
-            <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
-                <div class="quick-actions">
-                    <a href="ad.php" class="btn btn-light">
-                        <i class="bi bi-plus-circle"></i> Add Domain
+            <div class="col-lg-4 text-lg-end mt-4 mt-lg-0">
+                <div class="quick-actions" style="display: flex; gap: 10px; justify-content: flex-end;">
+                    <a href="ad.php" class="btn btn-light"
+                        style="background: white; color: var(--primary-color); border: none; padding: 10px 20px; border-radius: 12px; font-weight: 700; font-size: 12px; box-shadow: 0 6px 12px rgba(0,0,0,0.1);">
+                        <i class="bi bi-plus-circle me-2"></i> Add Domain
                     </a>
-                    <a href="records.php" class="btn btn-outline-light">
-                        <i class="bi bi-file-earmark-plus"></i> New Record
+                    <a href="records.php" class="btn btn-outline-light"
+                        style="border: 1px solid rgba(255,255,255,0.4); background: rgba(255,255,255,0.1); backdrop-filter: blur(10px); color: white; padding: 10px 20px; border-radius: 12px; font-weight: 700; font-size: 12px;">
+                        <i class="bi bi-file-earmark-plus me-2"></i> New Record
                     </a>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Tabs (UI only) -->
-    <div class="dash-tabs" role="tablist" aria-label="Dashboard sections">
-        <button type="button" class="dash-tab active" data-dash-tab="rad">🗺️ Rights to Ancestral Domain</button>
-        <button type="button" class="dash-tab" data-dash-tab="rsg">⚖️ Rights to Self Governance</button>
+    <!-- Glass Section Tabs -->
+    <div style="display: flex; justify-content: center; margin-bottom: var(--section-spacing);">
+        <div class="dash-tabs">
+            <button type="button" class="dash-tab active" data-dash-tab="rad">🗺️ Rights to Ancestral Domain</button>
+            <button type="button" class="dash-tab" data-dash-tab="rsg">⚖️ Rights to Self Governance</button>
+        </div>
     </div>
 
     <!-- Filters row (functional) -->
@@ -369,11 +366,12 @@ $conn->close();
             <h6 class="mb-0 fw-bold">Filter Results</h6>
         </div>
         <form class="row g-3" method="GET">
-            <div class="col-md-6">
-                <div class="input-group">
+            <div class="col-12 col-md-6">
+                <div class="input-group flex-nowrap">
                     <span class="input-group-text bg-transparent border-end-0 text-muted"><i
                             class="bi bi-geo-alt"></i></span>
-                    <select class="form-select border-start-0 ps-0" name="region" onchange="this.form.submit()">
+                    <select class="form-select border-start-0 ps-0 text-truncate" name="region"
+                        onchange="this.form.submit()">
                         <option value="" <?php echo $selectedRegionCode === '' ? 'selected' : ''; ?>>All Regions</option>
                         <?php foreach ($regions as $r): ?>
                             <option value="<?php echo htmlspecialchars($r['code']); ?>" <?php echo $selectedRegionCode === ($r['code'] ?? '') ? 'selected' : ''; ?>>
@@ -383,11 +381,12 @@ $conn->close();
                     </select>
                 </div>
             </div>
-            <div class="col-md-6">
-                <div class="input-group">
+            <div class="col-12 col-md-6">
+                <div class="input-group flex-nowrap">
                     <span class="input-group-text bg-transparent border-end-0 text-muted"><i
                             class="bi bi-bank"></i></span>
-                    <select class="form-select border-start-0 ps-0" name="ad_id" onchange="this.form.submit()">
+                    <select class="form-select border-start-0 ps-0 text-truncate" name="ad_id"
+                        onchange="this.form.submit()">
                         <option value="0" <?php echo $selectedAdId === 0 ? 'selected' : ''; ?>>All Ancestral Domains
                         </option>
                         <?php foreach ($adList as $ad): ?>
@@ -402,7 +401,7 @@ $conn->close();
     </div>
 
     <!-- KPI Tiles (RAD) -->
-    <div class="row g-3 mb-4" id="dashPanelRad">
+    <div class="row g-4" style="margin-bottom: var(--section-spacing);" id="dashPanelRad">
         <div class="col-md-3 col-sm-6">
             <div class="kpi-tile">
                 <div class="kpi-label">IP Groups</div>
@@ -463,7 +462,7 @@ $conn->close();
     </div>
 
     <!-- Statistics Charts -->
-    <div class="row g-3 mb-4">
+    <div class="row g-4" style="margin-bottom: var(--section-spacing);">
         <!-- AD RightsHolders -->
         <div class="col-lg-6">
             <div class="card">
@@ -638,7 +637,7 @@ $conn->close();
     </div>
 
     <!-- Age Distribution -->
-    <div class="card mb-4">
+    <div class="card" style="margin-bottom: var(--section-spacing);">
         <div class="card-body">
             <h5 class="fw-bold mb-3"><i class="bi bi-bar-chart-fill me-2 text-primary"></i>Age Distribution</h5>
             <div style="height: 300px;">
@@ -648,7 +647,7 @@ $conn->close();
     </div>
 
     <!-- Summary Cards -->
-    <div class="row g-3 mb-4">
+    <div class="row g-4" style="margin-bottom: var(--section-spacing);">
         <div class="col-md-4">
             <div class="kpi-tile">
                 <div class="kpi-label">FPIC Compliance</div>
@@ -679,7 +678,7 @@ $conn->close();
     </div>
 
     <!-- FPIC Projects -->
-    <div class="row g-3 mb-4">
+    <div class="row g-4" style="margin-bottom: var(--section-spacing);">
         <div class="col-lg-6">
             <div class="card">
                 <div class="card-body">
@@ -793,7 +792,7 @@ $conn->close();
     </div>
 
     <!-- KPI Tiles (RSG) - placeholder panel -->
-    <div class="row g-3 mb-4 d-none" id="dashPanelRsg">
+    <div class="row g-4 d-none" style="margin-bottom: var(--section-spacing);" id="dashPanelRsg">
         <div class="col-12">
             <div class="card">
                 <div class="card-header">
